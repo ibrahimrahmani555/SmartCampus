@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { requirePermission } from '../auth/permissions.js'
 import { requireSession } from '../auth/sessionMiddleware.js'
 import { roomAvailabilityService } from './roomAvailabilityService.js'
+import * as roomRepository from './roomRepository.js'
 import * as roomService from './roomService.js'
 
 const roomIdSchema = z.uuid()
@@ -37,6 +38,7 @@ const roomFiltersSchema = z.object({
     .refine((value) => value >= 1, 'minCapacity doit être un entier supérieur ou égal à 1.')
     .optional(),
   equipment: z.array(z.string().min(1)).default([]),
+  favorites: z.enum(['true', 'false']).optional(),
 })
 
 function toRoomResponse(room: {
@@ -47,6 +49,7 @@ function toRoomResponse(room: {
   capacity: number
   equipment: string[]
   imageUrl: string | null
+  isFavorite?: unknown
 }) {
   return {
     id: room.id,
@@ -56,6 +59,7 @@ function toRoomResponse(room: {
     capacity: room.capacity,
     equipment: room.equipment,
     image_url: room.imageUrl,
+    ...(room.isFavorite !== undefined ? { isFavorite: room.isFavorite === true } : {}),
   }
 }
 
@@ -68,12 +72,16 @@ roomRoutes.get('/', requirePermission('rooms:read'), async (c) => {
     building: c.req.query('building')?.trim() || undefined,
     minCapacity: c.req.query('minCapacity')?.trim() || undefined,
     equipment: (c.req.queries('equipment') ?? []).map((value) => value.trim().toLowerCase()).filter(Boolean),
+    favorites: c.req.query('favorites')?.trim() || undefined,
   })
   if (!parsedFilters.success) {
     return c.json({ message: parsedFilters.error.issues[0]?.message ?? 'Filtres invalides.' }, 400)
   }
 
-  const rooms = await roomService.listRooms(parsedFilters.data)
+  const rooms = await roomRepository.listActive(
+    { ...parsedFilters.data, favoritesOnly: parsedFilters.data.favorites === 'true' },
+    c.get('user').id,
+  )
   return c.json(rooms.map(toRoomResponse))
 })
 
@@ -114,6 +122,24 @@ roomRoutes.get('/:id/calendar', requirePermission('availability:read'), async (c
   const calendar = await roomAvailabilityService.calendar(parsedId.data, parsedWeekStart.data)
   if (!calendar) return c.json({ message: 'Salle introuvable.' }, 404)
   return c.json(calendar)
+})
+
+roomRoutes.put('/:id/favorite', requirePermission('favorites:manage'), async (c) => {
+  const parsedId = roomIdSchema.safeParse(c.req.param('id'))
+  if (!parsedId.success) return c.json({ message: 'Identifiant de salle invalide.' }, 400)
+  const room = await roomService.getRoom(parsedId.data)
+  if (!room) return c.json({ message: 'Salle introuvable.' }, 404)
+  await roomRepository.addFavorite(c.get('user').id, parsedId.data)
+  return c.json({ isFavorite: true })
+})
+
+roomRoutes.delete('/:id/favorite', requirePermission('favorites:manage'), async (c) => {
+  const parsedId = roomIdSchema.safeParse(c.req.param('id'))
+  if (!parsedId.success) return c.json({ message: 'Identifiant de salle invalide.' }, 400)
+  const room = await roomService.getRoom(parsedId.data)
+  if (!room) return c.json({ message: 'Salle introuvable.' }, 404)
+  await roomRepository.removeFavorite(c.get('user').id, parsedId.data)
+  return c.json({ isFavorite: false })
 })
 
 roomRoutes.get('/:id', requirePermission('rooms:read'), async (c) => {

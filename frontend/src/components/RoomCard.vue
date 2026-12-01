@@ -4,6 +4,14 @@
       <slot />
     </div>
     <div class="room-info">
+      <button
+        class="favorite-button"
+        type="button"
+        :aria-label="isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'"
+        @click="$emit('toggle-favorite')"
+      >
+        {{ isFavorite ? '★' : '☆' }}
+      </button>
       <span class="status" :class="available ? 'status--available' : 'status--busy'">
         <i />
         {{ available ? 'Libre' : 'Occupée' }}
@@ -25,7 +33,9 @@ import BaseButton from './BaseButton.vue';
 withDefaults(defineProps<{ name: string;
 building: string;
 capacity: number;
-available?: boolean }>(), { available: true })
+isFavorite?: boolean;
+available?: boolean }>(), { available: true, isFavorite: false })
+defineEmits<{ 'toggle-favorite': [] }>()
 </script>
 <style scoped>
 .room-card {
@@ -54,6 +64,14 @@ available?: boolean }>(), { available: true })
 .room-info h3 {
   margin:9px 0 2px;
   font-size:25px
+}
+.favorite-button {
+  float: right;
+  border: 0;
+  background: transparent;
+  color: var(--gold);
+  cursor: pointer;
+  font-size: 24px;
 }
 .room-info p {
   margin:0 0 13px;
