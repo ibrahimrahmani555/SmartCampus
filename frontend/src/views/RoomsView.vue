@@ -8,6 +8,16 @@
           <p class="eyebrow">{{ roomsText.title }}</p>
           <h1 id="rooms-title">{{ roomsText.title }}</h1>
           <p class="subtitle">{{ roomsText.subtitle }}</p>
+          <button
+            class="favorites-toggle"
+            :class="{ 'favorites-toggle--active': favoritesOnly }"
+            type="button"
+            :aria-pressed="favoritesOnly"
+            @click="toggleFavorites"
+          >
+            <span aria-hidden="true">{{ favoritesOnly ? '★' : '☆' }}</span>
+            {{ favoritesOnly ? 'Toutes les salles' : 'Mes favoris' }}
+          </button>
         </div>
 
         <form class="availability-form" @submit.prevent="loadAvailability">
@@ -57,30 +67,20 @@
         </p>
         <p v-else-if="rooms.length === 0" class="state-message">{{ filtersText.noResults }}</p>
         <div v-else class="rooms-grid">
-          <article v-for="room in rooms" :key="room.id" class="room-card">
-            <div class="room-card__image">
-              <img v-if="room.image_url" :src="room.image_url" :alt="room.name" loading="lazy" />
-              <span v-else aria-hidden="true"></span>
-            </div>
-            <div class="room-card__topline">
-              <span class="room-card__building">{{ room.building }}</span>
-              <span v-if="room.floor !== null" class="room-card__floor">{{ roomsText.floor }} {{ room.floor }}</span>
-            </div>
-            <h2>{{ room.name }}</h2>
-            <span class="availability-badge" :class="`availability-badge--${room.status}`">
-              {{ availabilityText.status[room.status] }}
-            </span>
-            <p class="room-card__capacity">
-              {{ roomsText.capacity }} : {{ room.capacity }} {{ roomsText.seats }}
-            </p>
-            <div class="room-card__equipment">
-              <span class="room-card__label">{{ roomsText.equipment }}</span>
-              <ul v-if="room.equipment.length > 0">
-                <li v-for="equipment in room.equipment" :key="equipment">{{ equipment }}</li>
-              </ul>
-              <p v-else class="room-card__empty">{{ roomsText.noEquipment }}</p>
-            </div>
-          </article>
+          <RoomCard
+            v-for="room in rooms"
+            :key="room.id"
+            :image="room.image_url || '/images/salle-atlas.jpg'"
+            :building="room.building"
+            :floor="room.floor"
+            :name="room.name"
+            :capacity="room.capacity"
+            :status="availabilityText.status[room.status]"
+            :equipments="room.equipment"
+            description="Idéale pour vos réunions, présentations et ateliers collaboratifs."
+            :is-favorite="room.isFavorite"
+            :on-toggle-favorite="() => toggleFavorite(room)"
+          />
         </div>
       </section>
     </div>
@@ -92,6 +92,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import AppSidebar from '../components/AppSidebar.vue'
+import RoomCard from '../components/RoomCard.vue'
 import { roomsText } from '../constants/rooms'
 import { getRoomAvailability, listRooms, RoomsRequestError, type Room, type RoomAvailabilityStatus } from '../services/rooms'
 
@@ -113,19 +114,21 @@ const availabilityText = {
   status: {
     free: 'Libre',
     occupied: 'Occupée',
-    closed: 'Fermée',
+    closed: 'Maintenance',
   },
 } as const
 const buildingOptions = ['Bâtiment A', 'Bâtiment B']
 const equipmentOptions = ['wifi', 'projecteur', 'tableau', 'prises', 'visioconférence']
 const route = useRoute()
 const router = useRouter()
-const rooms = ref<Array<Room & { status: RoomAvailabilityStatus }>>([])
+type DisplayRoom = Room & { status: RoomAvailabilityStatus; isFavorite: boolean }
+const rooms = ref<DisplayRoom[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
 const building = ref('')
 const minCapacity = ref('')
 const selectedEquipment = ref<string[]>([])
+const favoritesOnly = ref(false)
 const availabilityDate = ref(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date()))
 const availabilityStart = ref('08:00')
 const availabilityEnd = ref('10:00')
@@ -139,6 +142,7 @@ function readFiltersFromUrl() {
     : typeof equipmentQuery === 'string'
       ? [equipmentQuery]
       : []
+  favoritesOnly.value = route.query.favorites === 'true'
 }
 
 async function loadRooms() {
@@ -154,10 +158,13 @@ async function loadRooms() {
       getRoomAvailability(availabilityDate.value, availabilityStart.value, availabilityEnd.value),
     ])
     const statusByRoomId = new Map(availability.map((room) => [room.id, room.status]))
-    rooms.value = filteredRooms.map((room) => ({
+    rooms.value = filteredRooms
+      .filter((room) => !favoritesOnly.value || ('isFavorite' in room && room.isFavorite === true))
+      .map((room) => ({
       ...room,
+      isFavorite: 'isFavorite' in room && room.isFavorite === true,
       status: statusByRoomId.get(room.id) ?? 'free',
-    }))
+      }))
   } catch (error) {
     errorMessage.value = error instanceof RoomsRequestError ? error.message : roomsText.error
   } finally {
@@ -174,6 +181,18 @@ async function applyFilters() {
   if (building.value) query.building = building.value
   if (minCapacity.value) query.minCapacity = minCapacity.value
   if (selectedEquipment.value.length > 0) query.equipment = selectedEquipment.value
+  if (favoritesOnly.value) query.favorites = 'true'
+  await router.replace({ query })
+  await loadRooms()
+}
+
+async function toggleFavorites() {
+  favoritesOnly.value = !favoritesOnly.value
+  const query: Record<string, string | string[]> = {}
+  if (building.value) query.building = building.value
+  if (minCapacity.value) query.minCapacity = minCapacity.value
+  if (selectedEquipment.value.length > 0) query.equipment = selectedEquipment.value
+  if (favoritesOnly.value) query.favorites = 'true'
   await router.replace({ query })
   await loadRooms()
 }
@@ -182,8 +201,24 @@ async function resetFilters() {
   building.value = ''
   minCapacity.value = ''
   selectedEquipment.value = []
+  favoritesOnly.value = false
   await router.replace({ query: {} })
   await loadRooms()
+}
+
+async function toggleFavorite(room: DisplayRoom) {
+  const response = await fetch(`/api/rooms/${encodeURIComponent(room.id)}/favorite`, {
+    method: room.isFavorite ? 'DELETE' : 'PUT',
+    credentials: 'include',
+  })
+  if (!response.ok) {
+    errorMessage.value = 'La mise à jour des favoris a échoué.'
+    return
+  }
+  room.isFavorite = !room.isFavorite
+  if (favoritesOnly.value && !room.isFavorite) {
+    rooms.value = rooms.value.filter((candidate) => candidate.id !== room.id)
+  }
 }
 
 onMounted(() => {
@@ -196,7 +231,7 @@ onMounted(() => {
 .rooms-page {
   display: flex;
   min-height: 100vh;
-  background: var(--cream, #f8f6ed);
+  background: #f4f3ee;
   color: var(--green, #173b32);
 }
 
@@ -212,8 +247,9 @@ onMounted(() => {
 }
 
 .rooms-heading {
-  max-width: 650px;
+  position: relative;
   margin-bottom: 34px;
+  padding-right: 260px;
 }
 
 .eyebrow {
@@ -235,6 +271,35 @@ h1 {
   margin: 18px 0 0;
   color: var(--text-muted, #686b61);
   font-size: 1rem;
+}
+
+.favorites-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--gold, #ad8b3a);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--green, #173b32);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.favorites-toggle span {
+  color: var(--gold, #ad8b3a);
+  font-size: 1.2rem;
+}
+
+.favorites-toggle--active {
+  background: var(--green, #173b32);
+  color: var(--cream, #f8f6ed);
 }
 
 .availability-form {
@@ -336,6 +401,21 @@ h1 {
   font-weight: 500 !important;
 }
 
+.room-favorite {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 5px 9px;
+  border: 1px solid var(--gold, #ad8b3a);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--green, #173b32);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
 .filter-actions {
   display: flex;
   align-items: center;
@@ -363,111 +443,9 @@ h1 {
 
 .rooms-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 18px;
-}
-
-.room-card {
-  min-width: 0;
-  padding: 22px;
-  border: 1px solid var(--border, #dedecf);
-  border-radius: 18px;
-  background: var(--surface, #fffdf7);
-  box-shadow: 0 10px 24px #173b3210;
-}
-
-.room-card__image {
-  height: 150px;
-  margin: -22px -22px 18px;
-  overflow: hidden;
-  border-radius: 18px 18px 0 0;
-  background: linear-gradient(150deg, #d9d7c8, #86947e);
-}
-
-.room-card__image img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.room-card__topline {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--gold, #ad8b3a);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.room-card__floor {
-  color: var(--text-muted, #686b61);
-  font-weight: 500;
-}
-
-.availability-badge {
-  display: inline-block;
-  margin-bottom: 2px;
-  padding: 5px 9px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.availability-badge--free {
-  background: #d7edda;
-  color: #216b2c;
-}
-
-.availability-badge--occupied {
-  background: #f7d8d5;
-  color: #a2362d;
-}
-
-.availability-badge--closed {
-  background: #e0e0e0;
-  color: #5d5d5d;
-}
-
-h2 {
-  margin: 14px 0 8px;
-  font-size: 1.35rem;
-  overflow-wrap: anywhere;
-}
-
-.room-card__capacity,
-.room-card__empty {
-  margin: 0;
-  color: var(--text-muted, #686b61);
-  font-size: 0.9rem;
-}
-
-.room-card__equipment {
-  margin-top: 20px;
-}
-
-.room-card__label {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-li {
-  padding: 5px 9px;
-  border-radius: 999px;
-  background: var(--green, #173b32);
-  color: var(--cream, #f8f6ed);
-  font-size: 0.72rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  gap: 20px;
 }
 
 .state-message {
@@ -482,9 +460,19 @@ li {
   color: var(--busy, #b85c52);
 }
 
+@media (max-width: 1050px) {
+  .rooms-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 760px) {
   .rooms-page {
     display: block;
+  }
+
+  .rooms-grid {
+    grid-template-columns: 1fr;
   }
 
   .room-filters {
@@ -495,6 +483,16 @@ li {
     grid-template-columns: 1fr;
   }
 
+  .rooms-heading {
+    padding-right: 0;
+  }
+
+  .favorites-toggle {
+    position: static;
+    margin-top: 20px;
+    transform: none;
+  }
+
 }
 
 @media (max-width: 400px) {
@@ -503,8 +501,5 @@ li {
     padding-top: 28px;
   }
 
-  .room-card {
-    padding: 18px;
-  }
 }
 </style>

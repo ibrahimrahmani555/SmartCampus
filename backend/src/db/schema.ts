@@ -10,6 +10,7 @@ import {
   unique,
   uuid,
   integer,
+  primaryKey,
 } from 'drizzle-orm/pg-core'
 
 export const userRoleEnum = pgEnum('user_role', ['student', 'staff', 'admin'])
@@ -84,4 +85,18 @@ export const rooms = pgTable(
     index('rooms_is_active_building_idx').on(table.isActive, table.building),
     index('rooms_capacity_idx').on(table.capacity),
   ],
+)
+
+export const userFavorites = pgTable(
+  'user_favorites',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.roomId] })],
 )
