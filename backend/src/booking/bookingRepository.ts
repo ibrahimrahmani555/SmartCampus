@@ -32,6 +32,13 @@ export class BookingCancellationNotAllowedError extends Error {
   }
 }
 
+export class BookingAlreadyStartedError extends Error {
+  constructor() {
+    super('Cette réservation a déjà commencé et ne peut plus être annulée.')
+    this.name = 'BookingAlreadyStartedError'
+  }
+}
+
 function conflictCondition(roomId: string, debut: Date, fin: Date, excludeBookingId?: string) {
   return and(
     eq(bookings.roomId, roomId),
@@ -142,7 +149,7 @@ export async function cancelBooking(bookingId: string, userId: string) {
     }
 
     const now = new Date()
-    if (booking.debut <= now) throw new BookingCancellationNotAllowedError()
+    if (booking.debut <= now) throw new BookingAlreadyStartedError()
 
     const [cancelledBooking] = await tx
       .update(bookings)

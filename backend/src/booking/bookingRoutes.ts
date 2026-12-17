@@ -78,10 +78,16 @@ bookingRoutes.patch('/:id/cancel', async (c) => {
     if (error instanceof bookingRepository.BookingCancellationNotFoundError) {
       return c.json({ code: 'BOOKING_NOT_FOUND', message: 'Réservation introuvable.' }, 404)
     }
+    if (error instanceof bookingRepository.BookingAlreadyStartedError) {
+      return c.json({
+        code: 'BOOKING_ALREADY_STARTED',
+        message: 'Cette réservation a déjà commencé et ne peut plus être annulée.',
+      }, 409)
+    }
     if (error instanceof bookingRepository.BookingCancellationNotAllowedError) {
       return c.json({
         code: 'BOOKING_NOT_CANCELLABLE',
-        message: 'Cette réservation a déjà commencé ou ne peut plus être annulée.',
+        message: 'Cette réservation ne peut plus être annulée.',
       }, 409)
     }
     throw error

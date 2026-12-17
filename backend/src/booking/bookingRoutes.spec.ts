@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   BookingRoomUnavailableError: class BookingRoomUnavailableError extends Error {},
   BookingCancellationNotFoundError: class BookingCancellationNotFoundError extends Error {},
   BookingCancellationNotAllowedError: class BookingCancellationNotAllowedError extends Error {},
+  BookingAlreadyStartedError: class BookingAlreadyStartedError extends Error {},
 }))
 
 vi.mock('../auth/sessionRepository.js', () => ({
@@ -30,6 +31,7 @@ vi.mock('./bookingRepository.js', () => ({
   BookingRoomUnavailableError: mocks.BookingRoomUnavailableError,
   BookingCancellationNotFoundError: mocks.BookingCancellationNotFoundError,
   BookingCancellationNotAllowedError: mocks.BookingCancellationNotAllowedError,
+  BookingAlreadyStartedError: mocks.BookingAlreadyStartedError,
   createPendingBooking: mocks.createPendingBooking,
   cancelBooking: mocks.cancelBooking,
   findPageByUserId: mocks.findPageByUserId,
@@ -105,7 +107,22 @@ function request(body: unknown) {
       const response = await cancelRequest()
 
       expect(response.status).toBe(409)
-      expect((await response.json()).code).toBe('BOOKING_NOT_CANCELLABLE')
+      expect(await response.json()).toMatchObject({
+        code: 'BOOKING_NOT_CANCELLABLE',
+        message: 'Cette réservation ne peut plus être annulée.',
+      })
+  })
+
+  it('returns the exact message for a booking that has already started', async () => {
+      mocks.cancelBooking.mockRejectedValue(new mocks.BookingAlreadyStartedError())
+
+      const response = await cancelRequest()
+
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({
+        code: 'BOOKING_ALREADY_STARTED',
+        message: 'Cette réservation a déjà commencé et ne peut plus être annulée.',
+      })
     })
 
     it('rejects malformed booking ids', async () => {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/index.js'
 import { bookings, rooms, users } from '../db/schema.js'
 import * as bookingRepository from './bookingRepository.js'
@@ -266,8 +266,38 @@ describe('bookingRepository', () => {
     })
 
     await expect(bookingRepository.cancelBooking(booking.id, userId))
-      .rejects.toBeInstanceOf(bookingRepository.BookingCancellationNotAllowedError)
+      .rejects.toBeInstanceOf(bookingRepository.BookingAlreadyStartedError)
     expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut })
+  })
+
+  it.each([
+    { name: 'one minute before the start', startOffset: 60_000, endOffset: 3_660_000, allowed: true },
+    { name: 'at the exact start time', startOffset: 0, endOffset: 3_600_000, allowed: false },
+    { name: 'during the booking', startOffset: -1_800_000, endOffset: 1_800_000, allowed: false },
+    { name: 'after the booking ends', startOffset: -3_600_000, endOffset: -60_000, allowed: false },
+  ])('cancellation boundary: $name', async ({ startOffset, endOffset, allowed }) => {
+    const serverNow = new Date('2026-12-17T19:00:00.000Z')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(serverNow)
+
+    try {
+      const booking = await createBooking({
+        debut: new Date(serverNow.getTime() + startOffset),
+        fin: new Date(serverNow.getTime() + endOffset),
+      })
+
+      if (allowed) {
+        await expect(bookingRepository.cancelBooking(booking.id, userId)).resolves.toMatchObject({
+          statut: 'ANNULEE',
+        })
+      } else {
+        await expect(bookingRepository.cancelBooking(booking.id, userId))
+          .rejects.toBeInstanceOf(bookingRepository.BookingAlreadyStartedError)
+        expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut: 'EN_ATTENTE' })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('removes a cancelled approved booking from room availability immediately', async () => {
