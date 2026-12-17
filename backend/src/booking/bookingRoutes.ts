@@ -1,0 +1,120 @@
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { requireSession, type AuthUser } from '../auth/sessionMiddleware.js'
+import { roomAvailabilityService, campusDateTimeToUtc } from '../room/roomAvailabilityService.js'
+import * as roomService from '../room/roomService.js'
+import * as bookingRepository from './bookingRepository.js'
+
+const dateSchema = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'INVALID_DATE')
+  .refine((value) => {
+    const [year, month, day] = value.split('-').map(Number)
+    const date = new Date(Date.UTC(year, month - 1, day))
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  }, 'INVALID_DATE')
+
+const timeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'INVALID_TIME')
+
+const createBookingSchema = z.object({
+  roomId: z.uuid('INVALID_ROOM'),
+  date: dateSchema,
+  start: timeSchema,
+  end: timeSchema,
+  motif: z.string().trim().min(1, 'REQUIRED'),
+}).strict()
+
+function validationErrors(error: z.ZodError) {
+  return Object.fromEntries(
+    error.issues.flatMap((issue) => {
+      const field = issue.path[0]
+      return typeof field === 'string' ? [[field, issue.message]] : []
+    }),
+  )
+}
+
+export const bookingRoutes = new Hono<{ Variables: { user: AuthUser } }>()
+
+bookingRoutes.use('*', requireSession)
+
+bookingRoutes.post('/', async (c) => {
+  let body: unknown
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({
+      code: 'INVALID_BOOKING_DATA',
+      message: 'Données de réservation invalides.',
+      fieldErrors: {},
+    }, 400)
+  }
+
+  const parsed = createBookingSchema.safeParse(body)
+  if (!parsed.success) {
+    return c.json({
+      code: 'INVALID_BOOKING_DATA',
+      message: 'Vérifiez les informations de réservation.',
+      fieldErrors: validationErrors(parsed.error),
+    }, 400)
+  }
+
+  const { roomId, date, start, end, motif } = parsed.data
+  const room = await roomService.getRoom(roomId)
+  if (!room) {
+    return c.json({ code: 'ROOM_NOT_FOUND', message: 'Salle introuvable ou inactive.' }, 404)
+  }
+
+  const debut = campusDateTimeToUtc(date, start)
+  const fin = campusDateTimeToUtc(date, end)
+  if (fin <= debut) {
+    return c.json({
+      code: 'INVALID_BOOKING_PERIOD',
+      message: 'La fin doit être postérieure au début.',
+      fieldErrors: { end: 'END_AFTER_START' },
+    }, 422)
+  }
+  if (debut <= new Date()) {
+    return c.json({
+      code: 'BOOKING_IN_PAST',
+      message: 'Le créneau doit commencer dans le futur.',
+      fieldErrors: { date: 'FUTURE_SLOT', start: 'FUTURE_SLOT' },
+    }, 422)
+  }
+  if (fin.getTime() - debut.getTime() > 4 * 60 * 60 * 1000) {
+    return c.json({
+      code: 'BOOKING_TOO_LONG',
+      message: 'La durée maximale d’une réservation est de 4 heures.',
+      fieldErrors: { end: 'MAX_DURATION' },
+    }, 422)
+  }
+
+  const availability = await roomAvailabilityService.availability(date, start, end)
+  if (availability.find((candidate) => candidate.roomId === roomId)?.status === 'closed') {
+    return c.json({
+      code: 'ROOM_CLOSED',
+      message: 'Cette salle est fermée sur ce créneau.',
+      fieldErrors: { roomId: 'ROOM_CLOSED' },
+    }, 409)
+  }
+
+  try {
+    const booking = await bookingRepository.createPendingBooking({
+      userId: c.get('user').id,
+      roomId,
+      debut,
+      fin,
+      motif,
+    })
+    return c.json({ id: booking.id, statut: booking.statut }, 201)
+  } catch (error) {
+    if (error instanceof bookingRepository.BookingConflictError) {
+      return c.json({
+        code: 'BOOKING_CONFLICT',
+        message: 'La salle est déjà réservée sur ce créneau.',
+      }, 409)
+    }
+    if (error instanceof bookingRepository.BookingRoomUnavailableError) {
+      return c.json({ code: 'ROOM_NOT_FOUND', message: 'Salle introuvable ou inactive.' }, 404)
+    }
+    throw error
+  }
+})

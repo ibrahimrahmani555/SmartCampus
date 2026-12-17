@@ -11,6 +11,13 @@ export class BookingConflictError extends Error {
   }
 }
 
+export class BookingRoomUnavailableError extends Error {
+  constructor() {
+    super('La salle est introuvable ou inactive.')
+    this.name = 'BookingRoomUnavailableError'
+  }
+}
+
 function conflictCondition(roomId: string, debut: Date, fin: Date, excludeBookingId?: string) {
   return and(
     eq(bookings.roomId, roomId),
@@ -24,6 +31,34 @@ function conflictCondition(roomId: string, debut: Date, fin: Date, excludeBookin
 export async function create(booking: NewBooking) {
   const [createdBooking] = await db.insert(bookings).values(booking).returning()
   return createdBooking
+}
+
+export async function createPendingBooking(booking: Omit<NewBooking, 'statut'>) {
+  return db.transaction(async (tx) => {
+    const [room] = await tx
+      .select({ id: rooms.id, isActive: rooms.isActive })
+      .from(rooms)
+      .where(eq(rooms.id, booking.roomId))
+      .for('update')
+      .limit(1)
+
+    if (!room?.isActive) throw new BookingRoomUnavailableError()
+
+    const [conflict] = await tx
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(conflictCondition(booking.roomId, booking.debut, booking.fin))
+      .limit(1)
+
+    if (conflict) throw new BookingConflictError()
+
+    const [createdBooking] = await tx
+      .insert(bookings)
+      .values({ ...booking, statut: 'EN_ATTENTE' })
+      .returning()
+
+    return createdBooking
+  })
 }
 
 export async function hasConflict(
