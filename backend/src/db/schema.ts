@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { relations, sql } from 'drizzle-orm'
 import {
   check,
   boolean,
@@ -15,6 +15,12 @@ import {
 
 export const userRoleEnum = pgEnum('user_role', ['student', 'staff', 'admin'])
 export const userStatusEnum = pgEnum('user_status', ['active', 'disabled'])
+export const bookingStatusEnum = pgEnum('booking_status', [
+  'EN_ATTENTE',
+  'APPROUVEE',
+  'REFUSEE',
+  'ANNULEE',
+])
 
 export const users = pgTable(
   'users',
@@ -87,6 +93,32 @@ export const rooms = pgTable(
   ],
 )
 
+export const bookings = pgTable(
+  'bookings',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    debut: timestamp('debut', { withTimezone: true }).notNull(),
+    fin: timestamp('fin', { withTimezone: true }).notNull(),
+    motif: text('motif').notNull(),
+    statut: bookingStatusEnum('statut').notNull().default('EN_ATTENTE'),
+    motifRefus: text('motif_refus'),
+    serieId: uuid('serie_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('bookings_fin_after_debut_check', sql`${table.fin} > ${table.debut}`),
+    index('bookings_room_period_idx').on(table.roomId, table.debut, table.fin),
+    index('bookings_user_id_idx').on(table.userId),
+  ],
+)
+
 export const userFavorites = pgTable(
   'user_favorites',
   {
@@ -100,3 +132,16 @@ export const userFavorites = pgTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.roomId] })],
 )
+
+export const usersRelations = relations(users, ({ many }) => ({
+  bookings: many(bookings),
+}))
+
+export const roomsRelations = relations(rooms, ({ many }) => ({
+  bookings: many(bookings),
+}))
+
+export const bookingsRelations = relations(bookings, ({ one }) => ({
+  user: one(users, { fields: [bookings.userId], references: [users.id] }),
+  room: one(rooms, { fields: [bookings.roomId], references: [rooms.id] }),
+}))
