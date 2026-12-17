@@ -10,6 +10,7 @@ import { confirmReset, PasswordResetError, requestReset } from './auth/passwordR
 import { requirePermission } from './auth/permissions.js'
 import * as sessionRepository from './auth/sessionRepository.js'
 import { requireSession, sessionCookie } from './auth/sessionMiddleware.js'
+import { bookingRoutes } from './booking/bookingRoutes.js'
 import { roomRoutes } from './room/roomRoutes.js'
 
 const app = new Hono()
@@ -113,6 +114,7 @@ app.get('/api/auth/permissions/rooms', requireSession, requirePermission('rooms:
 })
 
 app.route('/api/rooms', roomRoutes)
+app.route('/api/bookings', bookingRoutes)
 
 const port = Number(process.env.PORT ?? 3000)
 const currentFile = fileURLToPath(import.meta.url)

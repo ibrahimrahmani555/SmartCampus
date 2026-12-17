@@ -22,7 +22,7 @@ export interface RoomAvailabilityDependencies {
   roomReader?: ActiveRoomReader
 }
 
-function campusDateTimeToUtc(date: string, time: string): Date {
+export function campusDateTimeToUtc(date: string, time: string): Date {
   const [year, month, day] = date.split('-').map(Number)
   const [hours, minutes] = time.split(':').map(Number)
   const utcGuess = Date.UTC(year, month - 1, day, hours, minutes)

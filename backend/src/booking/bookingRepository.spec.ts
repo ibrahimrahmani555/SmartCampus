@@ -126,6 +126,40 @@ describe('bookingRepository', () => {
     ).rejects.toThrow()
   })
 
+  it('creates overlapping requests as pending when there is no approved booking', async () => {
+    const first = await bookingRepository.createPendingBooking({
+      userId,
+      roomId,
+      debut: periodStart,
+      fin: periodEnd,
+      motif: 'Première demande',
+    })
+    const second = await bookingRepository.createPendingBooking({
+      userId,
+      roomId,
+      debut: new Date('2026-12-18T10:30:00.000Z'),
+      fin: new Date('2026-12-18T11:30:00.000Z'),
+      motif: 'Deuxième demande',
+    })
+
+    expect(first.statut).toBe('EN_ATTENTE')
+    expect(second.statut).toBe('EN_ATTENTE')
+  })
+
+  it('rejects a pending request when an approved booking overlaps', async () => {
+    await createBooking({ statut: 'APPROUVEE' })
+
+    await expect(
+      bookingRepository.createPendingBooking({
+        userId,
+        roomId,
+        debut: new Date('2026-12-18T10:30:00.000Z'),
+        fin: new Date('2026-12-18T11:30:00.000Z'),
+        motif: 'Nouvelle demande',
+      }),
+    ).rejects.toBeInstanceOf(bookingRepository.BookingConflictError)
+  })
+
   it('allows only one of two simultaneous overlapping approvals', async () => {
     const first = await createBooking()
     const second = await createBooking({
