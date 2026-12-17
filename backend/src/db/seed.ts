@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { like, sql } from 'drizzle-orm'
+import { and, eq, like, sql } from 'drizzle-orm'
 import { db, pool } from './index.js'
-import { rooms, users } from './schema.js'
+import { bookings, rooms, users } from './schema.js'
 import { hashPassword } from '../auth/passwordService.js'
 
 const testAccounts = [
@@ -70,6 +70,90 @@ async function upsertRooms(roomValues: (typeof rooms.$inferInsert)[]) {
     })
 }
 
+async function findSeedUserId(email: string) {
+  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)
+  if (!user) throw new Error(`Seed user not found: ${email}`)
+  return user.id
+}
+
+async function findSeedRoomId(name: string) {
+  const [room] = await db
+    .select({ id: rooms.id })
+    .from(rooms)
+    .where(and(eq(rooms.name, name), eq(rooms.building, 'Bâtiment A')))
+    .limit(1)
+  if (!room) throw new Error(`Seed room not found: ${name}`)
+  return room.id
+}
+
+async function seedBookings() {
+  const [studentId, staffId, amphiId, atlasId, cedreId, deltaId] = await Promise.all([
+    findSeedUserId('student@smartcampus.test'),
+    findSeedUserId('staff@smartcampus.test'),
+    findSeedRoomId('Amphi Lumière'),
+    findSeedRoomId('Salle Atlas'),
+    findSeedRoomId('Salle Cèdre'),
+    findSeedRoomId('Salle Delta'),
+  ])
+  const baseTime = Date.now()
+  const bookingValues: (typeof bookings.$inferInsert)[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000034',
+      userId: studentId,
+      roomId: atlasId,
+      debut: new Date(baseTime + 24 * 60 * 60 * 1000),
+      fin: new Date(baseTime + 25 * 60 * 60 * 1000),
+      motif: 'Séance de travail de groupe',
+      statut: 'EN_ATTENTE',
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000035',
+      userId: staffId,
+      roomId: amphiId,
+      debut: new Date(baseTime + 2 * 24 * 60 * 60 * 1000),
+      fin: new Date(baseTime + 2 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000),
+      motif: 'Cours magistral',
+      statut: 'APPROUVEE',
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000036',
+      userId: studentId,
+      roomId: cedreId,
+      debut: new Date(baseTime + 3 * 24 * 60 * 60 * 1000),
+      fin: new Date(baseTime + 3 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000),
+      motif: 'Réunion associative',
+      statut: 'REFUSEE',
+      motifRefus: 'La salle n’est pas disponible sur ce créneau.',
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000037',
+      userId: staffId,
+      roomId: deltaId,
+      debut: new Date(baseTime + 4 * 24 * 60 * 60 * 1000),
+      fin: new Date(baseTime + 4 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000),
+      motif: 'Atelier pédagogique',
+      statut: 'ANNULEE',
+    },
+  ]
+
+  await db
+    .insert(bookings)
+    .values(bookingValues)
+    .onConflictDoUpdate({
+      target: bookings.id,
+      set: {
+        userId: sql`excluded.user_id`,
+        roomId: sql`excluded.room_id`,
+        debut: sql`excluded.debut`,
+        fin: sql`excluded.fin`,
+        motif: sql`excluded.motif`,
+        statut: sql`excluded.statut`,
+        motifRefus: sql`excluded.motif_refus`,
+      },
+    })
+  console.log(`Seeded ${bookingValues.length} bookings.`)
+}
+
 async function seedUsers() {
   const testUsers: (typeof users.$inferInsert)[] = await Promise.all(
     testAccounts.map(async ({ email, passwordEnv, ...account }) => {
@@ -115,6 +199,7 @@ try {
   } else {
     await seedUsers()
     await upsertRooms(seedRooms)
+    await seedBookings()
     console.log(`Seeded ${seedRooms.length} rooms.`)
   }
 } catch (error) {
