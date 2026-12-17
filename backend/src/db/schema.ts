@@ -103,9 +103,13 @@ export const bookings = pgTable(
     roomId: uuid('room_id')
       .notNull()
       .references(() => rooms.id, { onDelete: 'cascade' }),
+    proposedRoomId: uuid('proposed_room_id').references(() => rooms.id),
     debut: timestamp('debut', { withTimezone: true }).notNull(),
     fin: timestamp('fin', { withTimezone: true }).notNull(),
+    proposedDebut: timestamp('proposed_debut', { withTimezone: true }),
+    proposedFin: timestamp('proposed_fin', { withTimezone: true }),
     motif: text('motif').notNull(),
+    proposedMotif: text('proposed_motif'),
     statut: bookingStatusEnum('statut').notNull().default('EN_ATTENTE'),
     motifRefus: text('motif_refus'),
     serieId: uuid('serie_id'),
@@ -114,6 +118,18 @@ export const bookings = pgTable(
   },
   (table) => [
     check('bookings_fin_after_debut_check', sql`${table.fin} > ${table.debut}`),
+    check(
+      'bookings_proposal_fields_consistent_check',
+      sql`(
+        (${table.proposedRoomId} IS NULL AND ${table.proposedDebut} IS NULL AND ${table.proposedFin} IS NULL AND ${table.proposedMotif} IS NULL)
+        OR
+        (${table.proposedRoomId} IS NOT NULL AND ${table.proposedDebut} IS NOT NULL AND ${table.proposedFin} IS NOT NULL AND ${table.proposedMotif} IS NOT NULL)
+      )`,
+    ),
+    check(
+      'bookings_proposed_fin_after_debut_check',
+      sql`${table.proposedFin} IS NULL OR ${table.proposedFin} > ${table.proposedDebut}`,
+    ),
     index('bookings_room_period_idx').on(table.roomId, table.debut, table.fin),
     index('bookings_user_id_idx').on(table.userId),
   ],
@@ -138,10 +154,16 @@ export const usersRelations = relations(users, ({ many }) => ({
 }))
 
 export const roomsRelations = relations(rooms, ({ many }) => ({
-  bookings: many(bookings),
+  bookings: many(bookings, { relationName: 'bookingRoom' }),
+  proposedBookings: many(bookings, { relationName: 'proposedBookingRoom' }),
 }))
 
 export const bookingsRelations = relations(bookings, ({ one }) => ({
   user: one(users, { fields: [bookings.userId], references: [users.id] }),
-  room: one(rooms, { fields: [bookings.roomId], references: [rooms.id] }),
+  room: one(rooms, { fields: [bookings.roomId], references: [rooms.id], relationName: 'bookingRoom' }),
+  proposedRoom: one(rooms, {
+    fields: [bookings.proposedRoomId],
+    references: [rooms.id],
+    relationName: 'proposedBookingRoom',
+  }),
 }))

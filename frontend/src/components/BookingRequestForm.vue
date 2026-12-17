@@ -20,8 +20,8 @@
 
     <section class="booking-card" aria-labelledby="booking-title">
       <p class="eyebrow">{{ text.eyebrow }}</p>
-      <h1 id="booking-title">{{ text.title }}</h1>
-      <p class="intro">{{ text.intro }}</p>
+      <h1 id="booking-title">{{ editing ? text.editTitle : text.title }}</h1>
+      <p class="intro">{{ editing ? text.editIntro : text.intro }}</p>
 
       <p v-if="roomsLoading" class="notice" role="status">{{ text.loadingRooms }}</p>
       <p v-else-if="roomsError" class="notice notice--error" role="alert">{{ text.roomLoadError }}</p>
@@ -110,10 +110,10 @@
         </label>
 
         <p v-if="submitError" class="notice notice--error" role="alert">{{ text[submitError] }}</p>
-        <p v-if="success" class="notice notice--success" role="status">{{ text.success }}</p>
+        <p v-if="success" class="notice notice--success" role="status">{{ successMessage }}</p>
 
         <button class="submit-button" type="submit" :disabled="submitting || !form.roomId">
-          {{ submitting ? text.submitting : text.submit }}
+          {{ submitting ? (editing ? text.editSubmitting : text.submitting) : (editing ? text.editSubmit : text.submit) }}
         </button>
       </form>
     </section>
@@ -123,10 +123,15 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { BookingRequestError, createBooking } from '../services/bookings'
+import {
+  BookingRequestError,
+  createBooking,
+  updateBooking,
+  type MyBooking,
+} from '../services/bookings'
 import { listRooms, type Room } from '../services/rooms'
 
-withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
+const props = withDefaults(defineProps<{ embedded?: boolean; booking?: MyBooking }>(), { embedded: false })
 const emit = defineEmits<{ submitted: [] }>()
 
 type Locale = 'fr' | 'ar' | 'en'
@@ -139,6 +144,8 @@ const translations = {
     eyebrow: 'Réservation',
     title: 'Demander une salle',
     intro: 'Choisissez un créneau et indiquez le motif de votre demande.',
+    editTitle: 'Modifier la réservation',
+    editIntro: 'Modifiez les informations de votre demande ou proposez un nouveau créneau.',
     loadingRooms: 'Chargement des salles…',
     noRooms: 'Aucune salle active n’est disponible.',
     roomLoadError: 'Les salles ne peuvent pas être chargées pour le moment.',
@@ -151,6 +158,10 @@ const translations = {
     submit: 'Envoyer la demande',
     submitting: 'Envoi en cours…',
     success: 'Demande envoyée, en attente de validation',
+    editSubmit: 'Enregistrer les modifications',
+    editSubmitting: 'Enregistrement…',
+    pendingEditSuccess: 'Demande modifiée, toujours en attente de validation.',
+    proposalSuccess: 'Modification envoyée pour validation. Votre réservation actuelle reste confirmée.',
     required: 'Ce champ est obligatoire.',
     invalidDate: 'Veuillez choisir une date valide.',
     invalidTime: 'Veuillez choisir une heure valide.',
@@ -168,6 +179,8 @@ const translations = {
     eyebrow: 'حجز',
     title: 'طلب حجز قاعة',
     intro: 'اختر موعداً واذكر سبب الطلب.',
+    editTitle: 'تعديل الحجز',
+    editIntro: 'عدّل تفاصيل طلبك أو اقترح موعداً جديداً.',
     loadingRooms: 'جارٍ تحميل القاعات…',
     noRooms: 'لا توجد قاعات نشطة متاحة.',
     roomLoadError: 'تعذر تحميل القاعات حالياً.',
@@ -180,6 +193,10 @@ const translations = {
     submit: 'إرسال الطلب',
     submitting: 'جارٍ الإرسال…',
     success: 'تم إرسال الطلب، وهو بانتظار الموافقة',
+    editSubmit: 'حفظ التعديلات',
+    editSubmitting: 'جارٍ الحفظ…',
+    pendingEditSuccess: 'تم تعديل الطلب، وما زال بانتظار الموافقة.',
+    proposalSuccess: 'تم إرسال التعديل للموافقة. ما زال حجزك الحالي مؤكداً.',
     required: 'هذا الحقل مطلوب.',
     invalidDate: 'يرجى اختيار تاريخ صالح.',
     invalidTime: 'يرجى اختيار وقت صالح.',
@@ -197,6 +214,8 @@ const translations = {
     eyebrow: 'Booking',
     title: 'Request a room',
     intro: 'Choose a time slot and provide a reason for your request.',
+    editTitle: 'Edit booking',
+    editIntro: 'Edit your request or propose a new time slot.',
     loadingRooms: 'Loading rooms…',
     noRooms: 'No active rooms are available.',
     roomLoadError: 'Rooms cannot be loaded right now.',
@@ -209,6 +228,10 @@ const translations = {
     submit: 'Send request',
     submitting: 'Sending…',
     success: 'Request sent, awaiting approval',
+    editSubmit: 'Save changes',
+    editSubmitting: 'Saving…',
+    pendingEditSuccess: 'Request updated and still awaiting approval.',
+    proposalSuccess: 'Change sent for approval. Your current booking remains confirmed.',
     required: 'This field is required.',
     invalidDate: 'Choose a valid date.',
     invalidTime: 'Choose a valid time.',
@@ -225,12 +248,14 @@ const translations = {
 const route = useRoute()
 const locale = ref<Locale>('fr')
 const text = computed(() => translations[locale.value])
+const editing = computed(() => props.booking !== undefined)
 const rooms = ref<Room[]>([])
 const roomsLoading = ref(true)
 const roomsError = ref(false)
 const submitting = ref(false)
 const submitError = ref<keyof typeof translations.fr | null>(null)
 const success = ref(false)
+const successMessage = ref('')
 const fieldErrors = reactive<Record<BookingField, string>>({
   roomId: '',
   date: '',
@@ -248,6 +273,26 @@ const form = reactive({
 
 function campusToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
+}
+
+function campusDate(value: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Casablanca',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(value))
+  const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
+function campusTime(value: string) {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Casablanca',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(value))
 }
 
 function defaultBookingDate() {
@@ -285,28 +330,44 @@ function clearFieldError(field: BookingField) {
   fieldErrors[field] = ''
   submitError.value = null
   success.value = false
+  successMessage.value = ''
 }
 
 function clearAllErrors() {
   for (const field of Object.keys(fieldErrors) as BookingField[]) fieldErrors[field] = ''
   submitError.value = null
   success.value = false
+  successMessage.value = ''
 }
 
 onMounted(async () => {
   try {
     rooms.value = await listRooms()
-    const queryRoomId = typeof route.query.roomId === 'string' ? route.query.roomId : ''
-    form.roomId = rooms.value.some((room) => room.id === queryRoomId)
-      ? queryRoomId
-      : rooms.value[0]?.id ?? ''
+    if (props.booking) {
+      const booking = props.booking
+      const proposedStart = booking.proposedDebut ?? booking.debut
+      const proposedEnd = booking.proposedFin ?? booking.fin
+      const selectedRoomId = booking.proposedRoomId ?? booking.roomId
+      form.roomId = rooms.value.some((room) => room.id === selectedRoomId)
+        ? selectedRoomId
+        : rooms.value[0]?.id ?? ''
+      form.date = campusDate(proposedStart)
+      form.start = campusTime(proposedStart)
+      form.end = campusTime(proposedEnd)
+      form.motif = booking.proposedMotif ?? booking.motif
+    } else {
+      const queryRoomId = typeof route.query.roomId === 'string' ? route.query.roomId : ''
+      form.roomId = rooms.value.some((room) => room.id === queryRoomId)
+        ? queryRoomId
+        : rooms.value[0]?.id ?? ''
 
-    const queryDate = typeof route.query.date === 'string' ? route.query.date : ''
-    const queryStart = typeof route.query.start === 'string' ? route.query.start : ''
-    if (/^\d{4}-\d{2}-\d{2}$/.test(queryDate)) form.date = queryDate
-    if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(queryStart)) {
-      form.start = queryStart
-      form.end = addHour(queryStart)
+      const queryDate = typeof route.query.date === 'string' ? route.query.date : ''
+      const queryStart = typeof route.query.start === 'string' ? route.query.start : ''
+      if (/^\d{4}-\d{2}-\d{2}$/.test(queryDate)) form.date = queryDate
+      if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(queryStart)) {
+        form.start = queryStart
+        form.end = addHour(queryStart)
+      }
     }
   } catch {
     roomsError.value = true
@@ -319,13 +380,22 @@ async function submit() {
   clearAllErrors()
   submitting.value = true
   try {
-    await createBooking({
+    const request = {
       roomId: form.roomId,
       date: form.date,
       start: form.start,
       end: form.end,
       motif: form.motif,
-    })
+    }
+    if (props.booking) {
+      const result = await updateBooking(props.booking.id, request)
+      successMessage.value = result.modificationEnAttente
+        ? text.value.proposalSuccess
+        : text.value.pendingEditSuccess
+    } else {
+      await createBooking(request)
+      successMessage.value = text.value.success
+    }
     success.value = true
     emit('submitted')
   } catch (error) {

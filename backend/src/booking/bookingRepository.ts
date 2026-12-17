@@ -1,8 +1,10 @@
 import { and, asc, count, desc, eq, gt, inArray, lt, ne } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db/index.js'
 import { bookings, rooms } from '../db/schema.js'
 
 export type NewBooking = typeof bookings.$inferInsert
+export type BookingEdit = Pick<NewBooking, 'roomId' | 'debut' | 'fin' | 'motif'>
 
 export class BookingConflictError extends Error {
   constructor() {
@@ -36,6 +38,27 @@ export class BookingAlreadyStartedError extends Error {
   constructor() {
     super('Cette réservation a déjà commencé et ne peut plus être annulée.')
     this.name = 'BookingAlreadyStartedError'
+  }
+}
+
+export class BookingEditNotFoundError extends Error {
+  constructor() {
+    super('La réservation est introuvable.')
+    this.name = 'BookingEditNotFoundError'
+  }
+}
+
+export class BookingEditNotAllowedError extends Error {
+  constructor() {
+    super('Cette réservation ne peut pas être modifiée.')
+    this.name = 'BookingEditNotAllowedError'
+  }
+}
+
+export class BookingEditAlreadyStartedError extends Error {
+  constructor() {
+    super('Le créneau a déjà commencé, la réservation ne peut plus être modifiée.')
+    this.name = 'BookingEditAlreadyStartedError'
   }
 }
 
@@ -134,6 +157,69 @@ export async function approveBooking(bookingId: string) {
   })
 }
 
+export async function updateBooking(bookingId: string, userId: string, edit: BookingEdit) {
+  return db.transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .for('update')
+      .limit(1)
+
+    if (!booking || booking.userId !== userId) throw new BookingEditNotFoundError()
+    if (booking.statut !== 'EN_ATTENTE' && booking.statut !== 'APPROUVEE') {
+      throw new BookingEditNotAllowedError()
+    }
+
+    const now = new Date()
+    if (booking.debut <= now) throw new BookingEditAlreadyStartedError()
+
+    const lockedRooms = await tx
+      .select({ id: rooms.id, isActive: rooms.isActive })
+      .from(rooms)
+      .where(inArray(rooms.id, [...new Set([booking.roomId, edit.roomId])]))
+      .orderBy(asc(rooms.id))
+      .for('update')
+
+    const targetRoom = lockedRooms.find((room) => room.id === edit.roomId)
+    if (!targetRoom?.isActive) throw new BookingRoomUnavailableError()
+
+    const [conflict] = await tx
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(conflictCondition(edit.roomId, edit.debut, edit.fin, booking.id))
+      .limit(1)
+
+    if (conflict) throw new BookingConflictError()
+
+    const [updatedBooking] = await tx
+      .update(bookings)
+      .set(booking.statut === 'EN_ATTENTE'
+        ? {
+            roomId: edit.roomId,
+            debut: edit.debut,
+            fin: edit.fin,
+            motif: edit.motif,
+            proposedRoomId: null,
+            proposedDebut: null,
+            proposedFin: null,
+            proposedMotif: null,
+            updatedAt: now,
+          }
+        : {
+            proposedRoomId: edit.roomId,
+            proposedDebut: edit.debut,
+            proposedFin: edit.fin,
+            proposedMotif: edit.motif,
+            updatedAt: now,
+          })
+      .where(eq(bookings.id, bookingId))
+      .returning()
+
+    return updatedBooking
+  })
+}
+
 export async function cancelBooking(bookingId: string, userId: string) {
   return db.transaction(async (tx) => {
     const [booking] = await tx
@@ -153,7 +239,14 @@ export async function cancelBooking(bookingId: string, userId: string) {
 
     const [cancelledBooking] = await tx
       .update(bookings)
-      .set({ statut: 'ANNULEE', updatedAt: now })
+      .set({
+        statut: 'ANNULEE',
+        proposedRoomId: null,
+        proposedDebut: null,
+        proposedFin: null,
+        proposedMotif: null,
+        updatedAt: now,
+      })
       .where(and(
         eq(bookings.id, bookingId),
         eq(bookings.userId, userId),
@@ -199,6 +292,7 @@ export async function findByUserId(userId: string) {
 }
 
 export async function findPageByUserId(userId: string, page: number, pageSize: number) {
+  const proposedRooms = alias(rooms, 'proposed_rooms')
   const [totalResult] = await db
     .select({ total: count() })
     .from(bookings)
@@ -215,10 +309,17 @@ export async function findPageByUserId(userId: string, page: number, pageSize: n
       motif: bookings.motif,
       statut: bookings.statut,
       motifRefus: bookings.motifRefus,
+      proposedRoomId: bookings.proposedRoomId,
+      proposedRoomName: proposedRooms.name,
+      proposedBuilding: proposedRooms.building,
+      proposedDebut: bookings.proposedDebut,
+      proposedFin: bookings.proposedFin,
+      proposedMotif: bookings.proposedMotif,
       createdAt: bookings.createdAt,
     })
     .from(bookings)
     .innerJoin(rooms, eq(bookings.roomId, rooms.id))
+    .leftJoin(proposedRooms, eq(bookings.proposedRoomId, proposedRooms.id))
     .where(eq(bookings.userId, userId))
     .orderBy(desc(bookings.debut), desc(bookings.id))
     .limit(pageSize)

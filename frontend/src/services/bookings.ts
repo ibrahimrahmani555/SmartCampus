@@ -16,6 +16,12 @@ export interface CancelledBooking {
   statut: 'ANNULEE'
 }
 
+export interface UpdatedBooking {
+  id: string
+  statut: BookingStatus
+  modificationEnAttente: boolean
+}
+
 export type BookingStatus = 'EN_ATTENTE' | 'APPROUVEE' | 'REFUSEE' | 'ANNULEE'
 
 export interface MyBooking {
@@ -28,6 +34,12 @@ export interface MyBooking {
   motif: string
   statut: BookingStatus
   motifRefus: string | null
+  proposedRoomId: string | null
+  proposedRoomName: string | null
+  proposedBuilding: string | null
+  proposedDebut: string | null
+  proposedFin: string | null
+  proposedMotif: string | null
   createdAt: string
 }
 
@@ -109,6 +121,49 @@ export async function createBooking(request: CreateBookingRequest): Promise<Crea
   }
 
   return { id: data.id, statut: data.statut }
+}
+
+export async function updateBooking(
+  bookingId: string,
+  request: CreateBookingRequest,
+): Promise<UpdatedBooking> {
+  const response = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+  const data = (await response.json()) as {
+    id?: string
+    statut?: BookingStatus
+    modificationEnAttente?: boolean
+    message?: string
+    code?: string
+    fieldErrors?: Record<string, string>
+  }
+
+  if (!response.ok) {
+    throw new BookingRequestError(
+      data.message ?? 'La modification de la réservation a échoué.',
+      response.status,
+      data.code,
+      data.fieldErrors,
+    )
+  }
+
+  if (
+    data.id !== bookingId
+    || (data.statut !== 'EN_ATTENTE' && data.statut !== 'APPROUVEE')
+    || typeof data.modificationEnAttente !== 'boolean'
+  ) {
+    throw new BookingRequestError('La réponse de modification est invalide.', response.status, 'INVALID_RESPONSE')
+  }
+
+  return {
+    id: data.id,
+    statut: data.statut,
+    modificationEnAttente: data.modificationEnAttente,
+  }
 }
 
 export async function cancelBooking(bookingId: string): Promise<CancelledBooking> {

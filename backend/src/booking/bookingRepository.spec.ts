@@ -234,6 +234,130 @@ describe('bookingRepository', () => {
     expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut: 'ANNULEE' })
   })
 
+  it('updates a pending booking directly and keeps it pending', async () => {
+    const originalStart = new Date(Date.now() + 60 * 60 * 1000)
+    const originalEnd = new Date(originalStart.getTime() + 60 * 60 * 1000)
+    const booking = await createBooking({ debut: originalStart, fin: originalEnd })
+    const proposedStart = new Date(Date.now() + 4 * 60 * 60 * 1000)
+    const proposedEnd = new Date(proposedStart.getTime() + 90 * 60 * 1000)
+
+    const updated = await bookingRepository.updateBooking(booking.id, userId, {
+      roomId: otherRoomId,
+      debut: proposedStart,
+      fin: proposedEnd,
+      motif: 'Atelier modifié',
+    })
+
+    expect(updated).toMatchObject({
+      statut: 'EN_ATTENTE',
+      roomId: otherRoomId,
+      debut: proposedStart,
+      fin: proposedEnd,
+      motif: 'Atelier modifié',
+      proposedRoomId: null,
+    })
+  })
+
+  it('keeps an approved booking intact while storing a pending proposal', async () => {
+    const originalStart = new Date(Date.now() + 60 * 60 * 1000)
+    const originalEnd = new Date(originalStart.getTime() + 60 * 60 * 1000)
+    const booking = await createBooking({
+      statut: 'APPROUVEE',
+      debut: originalStart,
+      fin: originalEnd,
+    })
+    const proposedStart = new Date(Date.now() + 4 * 60 * 60 * 1000)
+    const proposedEnd = new Date(proposedStart.getTime() + 60 * 60 * 1000)
+
+    const updated = await bookingRepository.updateBooking(booking.id, userId, {
+      roomId: otherRoomId,
+      debut: proposedStart,
+      fin: proposedEnd,
+      motif: 'Nouveau motif',
+    })
+
+    expect(updated).toMatchObject({
+      statut: 'APPROUVEE',
+      roomId,
+      debut: originalStart,
+      fin: originalEnd,
+      proposedRoomId: otherRoomId,
+      proposedDebut: proposedStart,
+      proposedFin: proposedEnd,
+      proposedMotif: 'Nouveau motif',
+    })
+  })
+
+  it('excludes the approved booking itself when checking its proposed slot', async () => {
+    const debut = new Date(Date.now() + 60 * 60 * 1000)
+    const fin = new Date(debut.getTime() + 60 * 60 * 1000)
+    const booking = await createBooking({ statut: 'APPROUVEE', debut, fin })
+
+    const updated = await bookingRepository.updateBooking(booking.id, userId, {
+      roomId,
+      debut,
+      fin,
+      motif: 'Même créneau, nouveau motif',
+    })
+
+    expect(updated).toMatchObject({
+      statut: 'APPROUVEE',
+      proposedRoomId: roomId,
+      proposedDebut: debut,
+    })
+  })
+
+  it('rejects a proposed slot conflicting with another approved booking', async () => {
+    const debut = new Date(Date.now() + 3 * 60 * 60 * 1000)
+    const fin = new Date(debut.getTime() + 60 * 60 * 1000)
+    const booking = await createBooking({
+      roomId: otherRoomId,
+      statut: 'APPROUVEE',
+      debut: new Date(Date.now() + 60 * 60 * 1000),
+      fin: new Date(Date.now() + 2 * 60 * 60 * 1000),
+    })
+    await bookingRepository.create({
+      userId: otherUserId,
+      roomId,
+      debut,
+      fin,
+      motif: 'Réservation approuvée concurrente',
+      statut: 'APPROUVEE',
+    })
+
+    await expect(bookingRepository.updateBooking(booking.id, userId, {
+      roomId,
+      debut,
+      fin,
+      motif: 'Créneau en conflit',
+    })).rejects.toBeInstanceOf(bookingRepository.BookingConflictError)
+  })
+
+  it('cancels an approved booking and clears its pending proposal', async () => {
+    const debut = new Date(Date.now() + 60 * 60 * 1000)
+    const fin = new Date(debut.getTime() + 60 * 60 * 1000)
+    const proposedDebut = new Date(Date.now() + 3 * 60 * 60 * 1000)
+    const booking = await createBooking({
+      statut: 'APPROUVEE',
+      debut,
+      fin,
+      proposedRoomId: otherRoomId,
+      proposedDebut,
+      proposedFin: new Date(proposedDebut.getTime() + 60 * 60 * 1000),
+      proposedMotif: 'Proposition abandonnée',
+    })
+
+    const cancelled = await bookingRepository.cancelBooking(booking.id, userId)
+
+    expect(cancelled).toMatchObject({
+      statut: 'ANNULEE',
+      proposedRoomId: null,
+      proposedDebut: null,
+      proposedFin: null,
+      proposedMotif: null,
+    })
+  })
+
   it('does not allow a different user to cancel the booking', async () => {
     const booking = await createBooking({
       debut: new Date(Date.now() + 60 * 60 * 1000),
