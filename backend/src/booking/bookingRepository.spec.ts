@@ -11,6 +11,7 @@ describe('bookingRepository', () => {
   const periodStart = new Date('2026-12-18T10:00:00.000Z')
   const periodEnd = new Date('2026-12-18T12:00:00.000Z')
   let userId: string
+  let otherUserId: string
   let roomId: string
   let otherRoomId: string
 
@@ -27,16 +28,23 @@ describe('bookingRepository', () => {
       .insert(rooms)
       .values({ name: 'Other test room', building, capacity: 20, equipment: [] })
       .returning({ id: rooms.id })
+    const [otherUser] = await db
+      .insert(users)
+      .values({ email: `${randomUUID()}@smartcampus.test`, passwordHash: 'test-hash' })
+      .returning({ id: users.id })
 
     userId = user.id
+    otherUserId = otherUser.id
     roomId = room.id
     otherRoomId = otherRoom.id
   })
 
   afterEach(async () => {
     await db.delete(bookings).where(eq(bookings.userId, userId))
+    await db.delete(bookings).where(eq(bookings.userId, otherUserId))
     await db.delete(rooms).where(eq(rooms.id, otherRoomId))
     await db.delete(rooms).where(eq(rooms.id, roomId))
+    await db.delete(users).where(eq(users.id, otherUserId))
     await db.delete(users).where(eq(users.id, userId))
   })
 
@@ -57,6 +65,36 @@ describe('bookingRepository', () => {
     expect(created).toMatchObject({ userId, roomId, debut: periodStart, fin: periodEnd, statut: 'EN_ATTENTE' })
     expect(await bookingRepository.findById(created.id)).toMatchObject({ id: created.id })
     expect(await bookingRepository.findByUserId(userId)).toEqual([expect.objectContaining({ id: created.id })])
+  })
+
+  it('paginates only the selected user bookings in descending date order', async () => {
+    const oldest = await createBooking({
+      debut: new Date('2026-12-18T10:00:00.000Z'),
+      fin: new Date('2026-12-18T11:00:00.000Z'),
+    })
+    const newest = await createBooking({
+      debut: new Date('2026-12-20T10:00:00.000Z'),
+      fin: new Date('2026-12-20T11:00:00.000Z'),
+    })
+    const middle = await createBooking({
+      debut: new Date('2026-12-19T10:00:00.000Z'),
+      fin: new Date('2026-12-19T11:00:00.000Z'),
+    })
+    const otherUserBooking = await bookingRepository.create({
+      userId: otherUserId,
+      roomId,
+      debut: new Date('2026-12-21T10:00:00.000Z'),
+      fin: new Date('2026-12-21T11:00:00.000Z'),
+      motif: 'Réservation privée',
+    })
+
+    const firstPage = await bookingRepository.findPageByUserId(userId, 1, 2)
+    const secondPage = await bookingRepository.findPageByUserId(userId, 2, 2)
+
+    expect(firstPage.total).toBe(3)
+    expect(firstPage.items.map((booking) => booking.id)).toEqual([newest.id, middle.id])
+    expect(secondPage.items.map((booking) => booking.id)).toEqual([oldest.id])
+    expect([...firstPage.items, ...secondPage.items].some((booking) => booking.id === otherUserBooking.id)).toBe(false)
   })
 
   it.each([

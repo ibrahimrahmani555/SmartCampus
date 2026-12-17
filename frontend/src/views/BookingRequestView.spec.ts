@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import BookingRequestForm from '../components/BookingRequestForm.vue'
 import { BookingRequestError } from '../services/bookings'
 import BookingRequestView from './BookingRequestView.vue'
 
@@ -63,6 +64,22 @@ describe('BookingRequestView', () => {
       motif: 'Révision en groupe',
     })
     expect(wrapper.get('[role="status"]').text()).toContain('Demande envoyée, en attente de validation')
+  })
+
+  it('can render inline and emits after a successful request', async () => {
+    const wrapper = mount(BookingRequestForm, {
+      props: { embedded: true },
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('.booking-page').element.tagName).toBe('DIV')
+    expect(wrapper.find('.booking-header').exists()).toBe(false)
+    await wrapper.get('#booking-motif').setValue('Révision en groupe')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.emitted('submitted')).toHaveLength(1)
   })
 
   it('shows field validation errors below the relevant control', async () => {

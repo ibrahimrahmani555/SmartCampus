@@ -1,0 +1,170 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import MyBookingsView from './MyBookingsView.vue'
+
+const mocks = vi.hoisted(() => ({ getMyBookings: vi.fn() }))
+vi.mock('../services/bookings', () => ({ getMyBookings: mocks.getMyBookings }))
+vi.mock('../components/AppSidebar.vue', () => ({ default: { template: '<aside />' } }))
+
+const bookings = [
+  {
+    id: 'booking-pending',
+    roomId: 'room-1',
+    roomName: 'Salle Atlas',
+    building: 'Bâtiment A',
+    debut: '2026-12-20T09:00:00.000Z',
+    fin: '2026-12-20T10:00:00.000Z',
+    motif: 'Révision',
+    statut: 'EN_ATTENTE' as const,
+    motifRefus: null,
+    createdAt: '2026-12-18T10:00:00.000Z',
+  },
+  {
+    id: 'booking-refused',
+    roomId: 'room-2',
+    roomName: 'Salle Cèdre',
+    building: 'Bâtiment B',
+    debut: '2026-12-19T13:00:00.000Z',
+    fin: '2026-12-19T14:00:00.000Z',
+    motif: 'Atelier',
+    statut: 'REFUSEE' as const,
+    motifRefus: 'Salle indisponible',
+    createdAt: '2026-12-18T10:00:00.000Z',
+  },
+  {
+    id: 'booking-approved',
+    roomId: 'room-3',
+    roomName: 'Amphi Lumière',
+    building: 'Bâtiment A',
+    debut: '2026-12-21T09:00:00.000Z',
+    fin: '2026-12-21T10:00:00.000Z',
+    motif: 'Cours',
+    statut: 'APPROUVEE' as const,
+    motifRefus: null,
+    createdAt: '2026-12-18T10:00:00.000Z',
+  },
+  {
+    id: 'booking-cancelled',
+    roomId: 'room-4',
+    roomName: 'Salle Delta',
+    building: 'Bâtiment B',
+    debut: '2026-12-18T09:00:00.000Z',
+    fin: '2026-12-18T10:00:00.000Z',
+    motif: 'Atelier',
+    statut: 'ANNULEE' as const,
+    motifRefus: null,
+    createdAt: '2026-12-18T10:00:00.000Z',
+  },
+]
+
+function pageResult(items = bookings, page = 1, totalPages = 1) {
+  return {
+    items,
+    pagination: { page, pageSize: 10, total: items.length, totalPages },
+  }
+}
+
+describe('MyBookingsView', () => {
+  beforeEach(() => {
+    mocks.getMyBookings.mockReset().mockResolvedValue(pageResult())
+  })
+
+  function mountPage() {
+    return mount(MyBookingsView, {
+      global: {
+        stubs: {
+          RouterLink: {
+            props: ['to'],
+            template: '<a :href="to"><slot /></a>',
+          },
+          BookingRequestForm: {
+            template: '<div data-test="booking-request-form"></div>',
+          },
+        },
+      },
+    })
+  }
+
+  it('keeps the page content in a flexible column beside the sidebar', async () => {
+    const wrapper = mountPage()
+
+    expect(wrapper.get('.my-bookings-page > aside').element.tagName).toBe('ASIDE')
+    expect(wrapper.get('.my-bookings-page > .bookings-main .bookings-content').element.tagName).toBe('SECTION')
+  })
+
+  it('lists only the returned bookings with readable status badges and refusal reason', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.get('.request-button').text()).toContain('Faire une demande')
+    expect(wrapper.text()).toContain('Salle Atlas')
+    expect(wrapper.text()).toContain('Salle Cèdre')
+    expect(wrapper.find('.status-badge--en_attente').text()).toBe('En attente')
+    expect(wrapper.find('.status-badge--approuvee').text()).toBe('Approuvée')
+    expect(wrapper.find('.status-badge--refusee').text()).toBe('Refusée')
+    expect(wrapper.find('.status-badge--annulee').text()).toBe('Annulée')
+    expect(wrapper.text()).toContain('Salle indisponible')
+  })
+
+  it('loads the next page and displays page metadata', async () => {
+    mocks.getMyBookings
+      .mockResolvedValueOnce(pageResult(bookings, 1, 2))
+      .mockResolvedValueOnce(pageResult([bookings[0]!], 2, 2))
+    const wrapper = mountPage()
+    await flushPromises()
+    const nextButton = wrapper.findAll('button').find((button) => button.text() === 'Suivant')
+    if (!nextButton) throw new Error('Next page button was not rendered.')
+    await nextButton.trigger('click')
+    await flushPromises()
+
+    expect(mocks.getMyBookings).toHaveBeenNthCalledWith(2, 2)
+    expect(wrapper.text()).toContain('Page 2 sur 2')
+  })
+
+  it('offers a request action when the user has no bookings', async () => {
+    mocks.getMyBookings.mockResolvedValue(pageResult([]))
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Vous n’avez pas encore de demande ou de réservation.')
+    expect(wrapper.get('.request-button').text()).toContain('Faire une demande')
+    expect(wrapper.find('.bookings-table').exists()).toBe(false)
+  })
+
+  it('opens and closes the request form inline without navigating away', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('a[href="/bookings/new"]').exists()).toBe(false)
+    await wrapper.get('.request-button').trigger('click')
+
+    expect(wrapper.find('[data-test="booking-request-form"]').exists()).toBe(true)
+    expect(wrapper.get('.request-button').attributes('aria-expanded')).toBe('true')
+
+    await wrapper.get('.request-button').trigger('click')
+    expect(wrapper.find('[data-test="booking-request-form"]').exists()).toBe(false)
+    expect(wrapper.get('.request-button').attributes('aria-expanded')).toBe('false')
+  })
+
+  it('shows a retry action after a loading error', async () => {
+    mocks.getMyBookings.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(pageResult())
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('ne peuvent pas être chargées')
+
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+
+    expect(mocks.getMyBookings).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Salle Atlas')
+  })
+
+  it('keeps the page in French without a language selector', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Mes demandes et mes réservations')
+    expect(wrapper.find('.language-picker').exists()).toBe(false)
+    expect(wrapper.get('main').attributes('dir')).toBeUndefined()
+  })
+})

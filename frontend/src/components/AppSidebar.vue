@@ -28,6 +28,10 @@
         <span aria-hidden="true">□</span>
         Salles
       </RouterLink>
+      <RouterLink class="sidebar__link" to="/bookings/me">
+        <span aria-hidden="true">▤</span>
+        Mes demandes et mes réservations
+      </RouterLink>
     </nav>
 
     <button class="sidebar__logout" type="button" @click="signOut">
@@ -216,7 +220,7 @@ async function signOut() {
   }
 
   .sidebar__nav {
-    grid-template-columns: repeat(2, minmax(90px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
 
