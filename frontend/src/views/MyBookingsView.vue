@@ -49,6 +49,7 @@
                   <th scope="col">Créneau</th>
                   <th scope="col">Statut</th>
                   <th scope="col">Motif de refus</th>
+                  <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -68,6 +69,18 @@
                     <span v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
                       {{ booking.motifRefus }}
                     </span>
+                    <span v-else class="muted">—</span>
+                  </td>
+                  <td>
+                    <button
+                      v-if="canCancel(booking)"
+                      class="cancel-booking-button"
+                      type="button"
+                      :aria-label="`Annuler la réservation pour ${booking.roomName}`"
+                      @click="openCancelDialog(booking)"
+                    >
+                      Annuler
+                    </button>
                     <span v-else class="muted">—</span>
                   </td>
                 </tr>
@@ -99,6 +112,15 @@
               <p v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
                 <strong>Motif de l’administrateur :</strong> {{ booking.motifRefus }}
               </p>
+              <button
+                v-if="canCancel(booking)"
+                class="cancel-booking-button"
+                type="button"
+                :aria-label="`Annuler la réservation pour ${booking.roomName}`"
+                @click="openCancelDialog(booking)"
+              >
+                Annuler
+              </button>
             </article>
           </div>
 
@@ -122,6 +144,52 @@
             </button>
           </nav>
         </template>
+
+        <div
+          v-if="bookingToCancel"
+          class="cancel-dialog-backdrop"
+          @click.self="closeCancelDialog"
+          @keydown.esc.prevent="closeCancelDialog"
+        >
+          <section
+            class="cancel-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-dialog-title"
+            tabindex="-1"
+          >
+            <h2 id="cancel-dialog-title">Confirmer l’annulation</h2>
+            <p>Voulez-vous vraiment annuler cette réservation ?</p>
+            <dl class="cancel-booking-details">
+              <div>
+                <dt>Salle</dt>
+                <dd>{{ bookingToCancel.roomName }}</dd>
+              </div>
+              <div>
+                <dt>Date</dt>
+                <dd>{{ formatDate(bookingToCancel.debut) }}</dd>
+              </div>
+              <div>
+                <dt>Créneau</dt>
+                <dd>{{ formatTime(bookingToCancel.debut) }} – {{ formatTime(bookingToCancel.fin) }}</dd>
+              </div>
+            </dl>
+            <p v-if="cancelError" class="cancel-error" role="alert">{{ cancelError }}</p>
+            <div class="cancel-dialog-actions">
+              <button class="secondary-button" type="button" :disabled="cancelling" @click="closeCancelDialog">
+                Garder la réservation
+              </button>
+              <button
+                class="confirm-cancel-button"
+                type="button"
+                :disabled="cancelling"
+                @click="confirmCancellation"
+              >
+                {{ cancelling ? 'Annulation…' : 'Confirmer l’annulation' }}
+              </button>
+            </div>
+          </section>
+        </div>
       </section>
     </div>
   </main>
@@ -131,7 +199,13 @@
 import { onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
 import BookingRequestForm from '../components/BookingRequestForm.vue'
-import { getMyBookings, type BookingStatus, type MyBooking } from '../services/bookings'
+import {
+  BookingRequestError,
+  cancelBooking,
+  getMyBookings,
+  type BookingStatus,
+  type MyBooking,
+} from '../services/bookings'
 
 const statusLabels: Record<BookingStatus, string> = {
   EN_ATTENTE: 'En attente',
@@ -141,6 +215,9 @@ const statusLabels: Record<BookingStatus, string> = {
 }
 const bookings = ref<MyBooking[]>([])
 const showBookingForm = ref(false)
+const bookingToCancel = ref<MyBooking | null>(null)
+const cancelError = ref('')
+const cancelling = ref(false)
 const loading = ref(true)
 const errorMessage = ref(false)
 const page = ref(1)
@@ -160,6 +237,44 @@ function formatTime(value: string) {
     hourCycle: 'h23',
     timeZone: 'Africa/Casablanca',
   }).format(new Date(value))
+}
+
+function canCancel(booking: MyBooking) {
+  return (
+    (booking.statut === 'EN_ATTENTE' || booking.statut === 'APPROUVEE')
+    && new Date(booking.debut).getTime() > Date.now()
+  )
+}
+
+function openCancelDialog(booking: MyBooking) {
+  if (!canCancel(booking)) return
+  bookingToCancel.value = booking
+  cancelError.value = ''
+}
+
+function closeCancelDialog() {
+  if (cancelling.value) return
+  bookingToCancel.value = null
+  cancelError.value = ''
+}
+
+async function confirmCancellation() {
+  const booking = bookingToCancel.value
+  if (!booking || cancelling.value) return
+
+  cancelling.value = true
+  cancelError.value = ''
+  try {
+    await cancelBooking(booking.id)
+    bookingToCancel.value = null
+    await loadPage(page.value)
+  } catch (error) {
+    cancelError.value = error instanceof BookingRequestError
+      ? error.message
+      : 'L’annulation a échoué. Réessayez.'
+  } finally {
+    cancelling.value = false
+  }
 }
 
 async function loadPage(nextPage: number) {
@@ -441,6 +556,80 @@ h1 {
 .secondary-button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.cancel-booking-button,
+.confirm-cancel-button {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid var(--refused);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--refused);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.cancel-booking-button {
+  white-space: nowrap;
+}
+
+.cancel-dialog-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 25, 20, 0.55);
+}
+
+.cancel-dialog {
+  width: min(100%, 520px);
+  padding: clamp(20px, 5vw, 32px);
+  border: 1px solid var(--booking-border);
+  border-radius: 20px;
+  background: var(--booking-surface);
+  color: var(--booking-text);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.24);
+}
+
+.cancel-dialog h2 {
+  margin: 0 0 12px;
+}
+
+.cancel-booking-details {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.cancel-booking-details dt {
+  color: var(--booking-muted);
+  font-size: 0.85rem;
+}
+
+.cancel-booking-details dd {
+  margin: 3px 0 0;
+  font-weight: 700;
+}
+
+.cancel-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.cancel-dialog-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.cancel-error {
+  color: var(--refused);
 }
 
 .pagination {

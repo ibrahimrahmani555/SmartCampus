@@ -7,9 +7,12 @@ const mocks = vi.hoisted(() => ({
   getRoom: vi.fn(),
   availability: vi.fn(),
   createPendingBooking: vi.fn(),
+  cancelBooking: vi.fn(),
   findPageByUserId: vi.fn(),
   BookingConflictError: class BookingConflictError extends Error {},
   BookingRoomUnavailableError: class BookingRoomUnavailableError extends Error {},
+  BookingCancellationNotFoundError: class BookingCancellationNotFoundError extends Error {},
+  BookingCancellationNotAllowedError: class BookingCancellationNotAllowedError extends Error {},
 }))
 
 vi.mock('../auth/sessionRepository.js', () => ({
@@ -25,7 +28,10 @@ vi.mock('../room/roomAvailabilityService.js', () => ({
 vi.mock('./bookingRepository.js', () => ({
   BookingConflictError: mocks.BookingConflictError,
   BookingRoomUnavailableError: mocks.BookingRoomUnavailableError,
+  BookingCancellationNotFoundError: mocks.BookingCancellationNotFoundError,
+  BookingCancellationNotAllowedError: mocks.BookingCancellationNotAllowedError,
   createPendingBooking: mocks.createPendingBooking,
+  cancelBooking: mocks.cancelBooking,
   findPageByUserId: mocks.findPageByUserId,
 }))
 
@@ -48,6 +54,67 @@ function request(body: unknown) {
     },
     body: JSON.stringify(body),
   })
+
+  describe('PATCH /api/bookings/:id/cancel', () => {
+    const bookingId = '00000000-0000-4000-8000-000000000301'
+
+    beforeEach(() => {
+      mocks.findWithUser.mockReset().mockResolvedValue({
+        session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+        user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
+      })
+      mocks.extend.mockReset().mockResolvedValue(undefined)
+      mocks.remove.mockReset().mockResolvedValue(undefined)
+      mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'ANNULEE' })
+    })
+
+    function cancelRequest(id = bookingId, authenticated = true) {
+      return app.request(`/api/bookings/${id}/cancel`, {
+        method: 'PATCH',
+        headers: authenticated ? { cookie: 'smartcampus_session=session-1' } : {},
+      })
+    }
+
+    it('cancels a booking for the authenticated session user', async () => {
+      const response = await cancelRequest()
+
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ id: 'booking-1', statut: 'ANNULEE' })
+      expect(mocks.cancelBooking).toHaveBeenCalledWith(bookingId, userId)
+    })
+
+    it('requires an authenticated session', async () => {
+      const response = await cancelRequest(bookingId, false)
+
+      expect(response.status).toBe(401)
+      expect(mocks.cancelBooking).not.toHaveBeenCalled()
+    })
+
+    it('returns not found when the booking is missing or belongs to another user', async () => {
+      mocks.cancelBooking.mockRejectedValue(new mocks.BookingCancellationNotFoundError())
+
+      const response = await cancelRequest()
+
+      expect(response.status).toBe(404)
+      expect((await response.json()).code).toBe('BOOKING_NOT_FOUND')
+    })
+
+    it('rejects bookings that have started or cannot be cancelled by status', async () => {
+      mocks.cancelBooking.mockRejectedValue(new mocks.BookingCancellationNotAllowedError())
+
+      const response = await cancelRequest()
+
+      expect(response.status).toBe(409)
+      expect((await response.json()).code).toBe('BOOKING_NOT_CANCELLABLE')
+    })
+
+    it('rejects malformed booking ids', async () => {
+      const response = await cancelRequest('invalid-id')
+
+      expect(response.status).toBe(404)
+      expect(mocks.cancelBooking).not.toHaveBeenCalled()
+    })
+  })
 }
 
 function validBody() {
@@ -65,6 +132,7 @@ describe('POST /api/bookings', () => {
     mocks.getRoom.mockReset().mockResolvedValue({ id: roomId })
     mocks.availability.mockReset().mockResolvedValue([{ roomId, status: 'free' }])
     mocks.createPendingBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'EN_ATTENTE' })
+    mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'ANNULEE' })
     mocks.findPageByUserId.mockReset().mockResolvedValue({ items: [], total: 0 })
   })
 

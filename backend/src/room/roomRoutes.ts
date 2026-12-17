@@ -86,6 +86,7 @@ roomRoutes.get('/', requirePermission('rooms:read'), async (c) => {
 })
 
 roomRoutes.get('/availability', requirePermission('availability:read'), async (c) => {
+  c.header('Cache-Control', 'no-store')
   const parsedQuery = availabilityQuerySchema.safeParse({
     date: c.req.query('date'),
     start: c.req.query('start'),
@@ -111,6 +112,7 @@ roomRoutes.get('/availability', requirePermission('availability:read'), async (c
 })
 
 roomRoutes.get('/:id/calendar', requirePermission('availability:read'), async (c) => {
+  c.header('Cache-Control', 'no-store')
   const parsedId = roomIdSchema.safeParse(c.req.param('id'))
   if (!parsedId.success) return c.json({ message: 'Identifiant de salle invalide.' }, 400)
 

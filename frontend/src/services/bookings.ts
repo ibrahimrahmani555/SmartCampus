@@ -11,6 +11,11 @@ export interface CreatedBooking {
   statut: 'EN_ATTENTE'
 }
 
+export interface CancelledBooking {
+  id: string
+  statut: 'ANNULEE'
+}
+
 export type BookingStatus = 'EN_ATTENTE' | 'APPROUVEE' | 'REFUSEE' | 'ANNULEE'
 
 export interface MyBooking {
@@ -101,6 +106,33 @@ export async function createBooking(request: CreateBookingRequest): Promise<Crea
 
   if (typeof data.id !== 'string' || data.statut !== 'EN_ATTENTE') {
     throw new BookingRequestError('La réponse de réservation est invalide.', response.status, 'INVALID_RESPONSE')
+  }
+
+  return { id: data.id, statut: data.statut }
+}
+
+export async function cancelBooking(bookingId: string): Promise<CancelledBooking> {
+  const response = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+    method: 'PATCH',
+    credentials: 'include',
+  })
+  const data = (await response.json()) as {
+    id?: string
+    statut?: BookingStatus
+    message?: string
+    code?: string
+  }
+
+  if (!response.ok) {
+    throw new BookingRequestError(
+      data.message ?? 'L’annulation de la réservation a échoué.',
+      response.status,
+      data.code,
+    )
+  }
+
+  if (data.id !== bookingId || data.statut !== 'ANNULEE') {
+    throw new BookingRequestError('La réponse d’annulation est invalide.', response.status, 'INVALID_RESPONSE')
   }
 
   return { id: data.id, statut: data.statut }

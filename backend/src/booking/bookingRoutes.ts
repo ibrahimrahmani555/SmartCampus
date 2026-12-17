@@ -65,6 +65,29 @@ bookingRoutes.get('/me', async (c) => {
   })
 })
 
+bookingRoutes.patch('/:id/cancel', async (c) => {
+  const parsedId = z.uuid().safeParse(c.req.param('id'))
+  if (!parsedId.success) {
+    return c.json({ code: 'BOOKING_NOT_FOUND', message: 'Réservation introuvable.' }, 404)
+  }
+
+  try {
+    const booking = await bookingRepository.cancelBooking(parsedId.data, c.get('user').id)
+    return c.json({ id: booking.id, statut: booking.statut })
+  } catch (error) {
+    if (error instanceof bookingRepository.BookingCancellationNotFoundError) {
+      return c.json({ code: 'BOOKING_NOT_FOUND', message: 'Réservation introuvable.' }, 404)
+    }
+    if (error instanceof bookingRepository.BookingCancellationNotAllowedError) {
+      return c.json({
+        code: 'BOOKING_NOT_CANCELLABLE',
+        message: 'Cette réservation a déjà commencé ou ne peut plus être annulée.',
+      }, 409)
+    }
+    throw error
+  }
+})
+
 bookingRoutes.post('/', async (c) => {
   let body: unknown
   try {

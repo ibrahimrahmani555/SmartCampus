@@ -2,8 +2,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MyBookingsView from './MyBookingsView.vue'
 
-const mocks = vi.hoisted(() => ({ getMyBookings: vi.fn() }))
-vi.mock('../services/bookings', () => ({ getMyBookings: mocks.getMyBookings }))
+const mocks = vi.hoisted(() => ({
+  getMyBookings: vi.fn(),
+  cancelBooking: vi.fn(),
+}))
+vi.mock('../services/bookings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/bookings')>()
+  return { ...actual, getMyBookings: mocks.getMyBookings, cancelBooking: mocks.cancelBooking }
+})
 vi.mock('../components/AppSidebar.vue', () => ({ default: { template: '<aside />' } }))
 
 const bookings = [
@@ -67,6 +73,7 @@ function pageResult(items = bookings, page = 1, totalPages = 1) {
 describe('MyBookingsView', () => {
   beforeEach(() => {
     mocks.getMyBookings.mockReset().mockResolvedValue(pageResult())
+    mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-pending', statut: 'ANNULEE' })
   })
 
   function mountPage() {
@@ -144,6 +151,37 @@ describe('MyBookingsView', () => {
     await wrapper.get('.request-button').trigger('click')
     expect(wrapper.find('[data-test="booking-request-form"]').exists()).toBe(false)
     expect(wrapper.get('.request-button').attributes('aria-expanded')).toBe('false')
+  })
+
+  it('shows cancellation only for future pending or approved bookings', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const buttons = wrapper.findAll('.cancel-booking-button')
+    expect(buttons).toHaveLength(4)
+    expect(buttons.map((button) => button.attributes('aria-label'))).toEqual([
+      'Annuler la réservation pour Salle Atlas',
+      'Annuler la réservation pour Amphi Lumière',
+      'Annuler la réservation pour Salle Atlas',
+      'Annuler la réservation pour Amphi Lumière',
+    ])
+  })
+
+  it('confirms with room and slot details, cancels and refreshes the list', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    await wrapper.findAll('.cancel-booking-button')[0]!.trigger('click')
+
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Salle Atlas')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Créneau')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Confirmer l’annulation')
+
+    await wrapper.get('.confirm-cancel-button').trigger('click')
+    await flushPromises()
+
+    expect(mocks.cancelBooking).toHaveBeenCalledWith('booking-pending')
+    expect(mocks.getMyBookings).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   })
 
   it('shows a retry action after a loading error', async () => {
