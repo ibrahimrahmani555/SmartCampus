@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getRoom: vi.fn(),
   availability: vi.fn(),
   createPendingBooking: vi.fn(),
+  updateBooking: vi.fn(),
   cancelBooking: vi.fn(),
   findPageByUserId: vi.fn(),
   BookingConflictError: class BookingConflictError extends Error {},
@@ -14,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   BookingCancellationNotFoundError: class BookingCancellationNotFoundError extends Error {},
   BookingCancellationNotAllowedError: class BookingCancellationNotAllowedError extends Error {},
   BookingAlreadyStartedError: class BookingAlreadyStartedError extends Error {},
+  BookingEditNotFoundError: class BookingEditNotFoundError extends Error {},
+  BookingEditNotAllowedError: class BookingEditNotAllowedError extends Error {},
+  BookingEditAlreadyStartedError: class BookingEditAlreadyStartedError extends Error {},
 }))
 
 vi.mock('../auth/sessionRepository.js', () => ({
@@ -32,7 +36,11 @@ vi.mock('./bookingRepository.js', () => ({
   BookingCancellationNotFoundError: mocks.BookingCancellationNotFoundError,
   BookingCancellationNotAllowedError: mocks.BookingCancellationNotAllowedError,
   BookingAlreadyStartedError: mocks.BookingAlreadyStartedError,
+  BookingEditNotFoundError: mocks.BookingEditNotFoundError,
+  BookingEditNotAllowedError: mocks.BookingEditNotAllowedError,
+  BookingEditAlreadyStartedError: mocks.BookingEditAlreadyStartedError,
   createPendingBooking: mocks.createPendingBooking,
+  updateBooking: mocks.updateBooking,
   cancelBooking: mocks.cancelBooking,
   findPageByUserId: mocks.findPageByUserId,
 }))
@@ -56,83 +64,203 @@ function request(body: unknown) {
     },
     body: JSON.stringify(body),
   })
+}
 
-  describe('PATCH /api/bookings/:id/cancel', () => {
-    const bookingId = '00000000-0000-4000-8000-000000000301'
+describe('PATCH /api/bookings/:id/cancel', () => {
+  const bookingId = '00000000-0000-4000-8000-000000000301'
 
-    beforeEach(() => {
-      mocks.findWithUser.mockReset().mockResolvedValue({
-        session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
-        user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
-      })
-      mocks.extend.mockReset().mockResolvedValue(undefined)
-      mocks.remove.mockReset().mockResolvedValue(undefined)
-      mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'ANNULEE' })
+  beforeEach(() => {
+    mocks.findWithUser.mockReset().mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
     })
+    mocks.extend.mockReset().mockResolvedValue(undefined)
+    mocks.remove.mockReset().mockResolvedValue(undefined)
+    mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'ANNULEE' })
+  })
 
-    function cancelRequest(id = bookingId, authenticated = true) {
-      return app.request(`/api/bookings/${id}/cancel`, {
-        method: 'PATCH',
-        headers: authenticated ? { cookie: 'smartcampus_session=session-1' } : {},
-      })
-    }
-
-    it('cancels a booking for the authenticated session user', async () => {
-      const response = await cancelRequest()
-
-      expect(response.status).toBe(200)
-      expect(await response.json()).toEqual({ id: 'booking-1', statut: 'ANNULEE' })
-      expect(mocks.cancelBooking).toHaveBeenCalledWith(bookingId, userId)
+  function cancelRequest(id = bookingId, authenticated = true) {
+    return app.request(`/api/bookings/${id}/cancel`, {
+      method: 'PATCH',
+      headers: authenticated ? { cookie: 'smartcampus_session=session-1' } : {},
     })
+  }
 
-    it('requires an authenticated session', async () => {
-      const response = await cancelRequest(bookingId, false)
+  it('cancels a booking for the authenticated session user', async () => {
+    const response = await cancelRequest()
 
-      expect(response.status).toBe(401)
-      expect(mocks.cancelBooking).not.toHaveBeenCalled()
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ id: 'booking-1', statut: 'ANNULEE' })
+    expect(mocks.cancelBooking).toHaveBeenCalledWith(bookingId, userId)
+  })
+
+  it('requires an authenticated session', async () => {
+    const response = await cancelRequest(bookingId, false)
+
+    expect(response.status).toBe(401)
+    expect(mocks.cancelBooking).not.toHaveBeenCalled()
+  })
+
+  it('returns not found when the booking is missing or belongs to another user', async () => {
+    mocks.cancelBooking.mockRejectedValue(new mocks.BookingCancellationNotFoundError())
+
+    const response = await cancelRequest()
+
+    expect(response.status).toBe(404)
+    expect((await response.json()).code).toBe('BOOKING_NOT_FOUND')
+  })
+
+  it('rejects bookings that have started or cannot be cancelled by status', async () => {
+    mocks.cancelBooking.mockRejectedValue(new mocks.BookingCancellationNotAllowedError())
+
+    const response = await cancelRequest()
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({
+      code: 'BOOKING_NOT_CANCELLABLE',
+      message: 'Cette réservation ne peut plus être annulée.',
     })
-
-    it('returns not found when the booking is missing or belongs to another user', async () => {
-      mocks.cancelBooking.mockRejectedValue(new mocks.BookingCancellationNotFoundError())
-
-      const response = await cancelRequest()
-
-      expect(response.status).toBe(404)
-      expect((await response.json()).code).toBe('BOOKING_NOT_FOUND')
-    })
-
-    it('rejects bookings that have started or cannot be cancelled by status', async () => {
-      mocks.cancelBooking.mockRejectedValue(new mocks.BookingCancellationNotAllowedError())
-
-      const response = await cancelRequest()
-
-      expect(response.status).toBe(409)
-      expect(await response.json()).toMatchObject({
-        code: 'BOOKING_NOT_CANCELLABLE',
-        message: 'Cette réservation ne peut plus être annulée.',
-      })
   })
 
   it('returns the exact message for a booking that has already started', async () => {
-      mocks.cancelBooking.mockRejectedValue(new mocks.BookingAlreadyStartedError())
+    mocks.cancelBooking.mockRejectedValue(new mocks.BookingAlreadyStartedError())
 
-      const response = await cancelRequest()
+    const response = await cancelRequest()
 
-      expect(response.status).toBe(409)
-      expect(await response.json()).toMatchObject({
-        code: 'BOOKING_ALREADY_STARTED',
-        message: 'Cette réservation a déjà commencé et ne peut plus être annulée.',
-      })
-    })
-
-    it('rejects malformed booking ids', async () => {
-      const response = await cancelRequest('invalid-id')
-
-      expect(response.status).toBe(404)
-      expect(mocks.cancelBooking).not.toHaveBeenCalled()
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({
+      code: 'BOOKING_ALREADY_STARTED',
+      message: 'Cette réservation a déjà commencé et ne peut plus être annulée.',
     })
   })
-}
+
+  it('rejects malformed booking ids', async () => {
+    const response = await cancelRequest('invalid-id')
+
+    expect(response.status).toBe(404)
+    expect(mocks.cancelBooking).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/bookings/:id', () => {
+  const bookingId = '00000000-0000-4000-8000-000000000301'
+
+  beforeEach(() => {
+    mocks.findWithUser.mockReset().mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
+    })
+    mocks.extend.mockReset().mockResolvedValue(undefined)
+    mocks.remove.mockReset().mockResolvedValue(undefined)
+    mocks.getRoom.mockReset().mockResolvedValue({ id: roomId })
+    mocks.availability.mockReset().mockResolvedValue([{ roomId, status: 'free' }])
+    mocks.updateBooking.mockReset().mockResolvedValue({
+      id: bookingId,
+      statut: 'EN_ATTENTE',
+      proposedDebut: null,
+    })
+  })
+
+  function updateRequest(body: unknown, id = bookingId, authenticated = true) {
+    return app.request(`/api/bookings/${id}`, {
+      method: 'PATCH',
+      headers: {
+        ...(authenticated ? { cookie: 'smartcampus_session=session-1' } : {}),
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    })
+  }
+
+  it('updates pending booking fields using the session user', async () => {
+    const body = validBody()
+    const response = await updateRequest(body)
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      id: bookingId,
+      statut: 'EN_ATTENTE',
+      modificationEnAttente: false,
+    })
+    expect(mocks.updateBooking).toHaveBeenCalledWith(
+      bookingId,
+      userId,
+      expect.objectContaining({
+        roomId,
+        motif: 'Révision',
+        debut: new Date(`${body.date}T10:00:00.000Z`),
+        fin: new Date(`${body.date}T11:00:00.000Z`),
+      }),
+    )
+  })
+
+  it('reports an approved booking edit as a pending modification', async () => {
+    mocks.updateBooking.mockResolvedValue({
+      id: bookingId,
+      statut: 'APPROUVEE',
+      proposedDebut: new Date(),
+    })
+
+    const response = await updateRequest(validBody())
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      id: bookingId,
+      statut: 'APPROUVEE',
+      modificationEnAttente: true,
+    })
+  })
+
+  it('requires authentication and rejects client-supplied ownership', async () => {
+    const unauthenticated = await updateRequest(validBody(), bookingId, false)
+    expect(unauthenticated.status).toBe(401)
+    expect(mocks.updateBooking).not.toHaveBeenCalled()
+
+    const forged = await updateRequest({ ...validBody(), userId })
+    expect(forged.status).toBe(400)
+    expect(mocks.updateBooking).not.toHaveBeenCalled()
+  })
+
+  it('applies SC-30 field and period validations before updating', async () => {
+    const invalid = await updateRequest({ ...validBody(), motif: ' ', start: '25:00' })
+    expect(invalid.status).toBe(400)
+    expect((await invalid.json()).fieldErrors).toMatchObject({
+      motif: 'REQUIRED',
+      start: 'INVALID_TIME',
+    })
+
+    const past = await updateRequest({ ...validBody(), date: '2000-01-01' })
+    expect(past.status).toBe(422)
+
+    const tooLong = await updateRequest({ ...validBody(), start: '10:00', end: '14:01' })
+    expect(tooLong.status).toBe(422)
+    expect(mocks.updateBooking).not.toHaveBeenCalled()
+  })
+
+  it('rejects closed rooms and reports conflicts', async () => {
+    mocks.availability.mockResolvedValue([{ roomId, status: 'closed' }])
+    const closed = await updateRequest(validBody())
+    expect(closed.status).toBe(409)
+    expect(mocks.updateBooking).not.toHaveBeenCalled()
+
+    mocks.availability.mockResolvedValue([{ roomId, status: 'free' }])
+    mocks.updateBooking.mockRejectedValue(new mocks.BookingConflictError())
+    const conflict = await updateRequest(validBody())
+    expect(conflict.status).toBe(409)
+    expect((await conflict.json()).code).toBe('BOOKING_CONFLICT')
+  })
+
+  it('returns not found or conflict when the booking cannot be edited', async () => {
+    mocks.updateBooking.mockRejectedValue(new mocks.BookingEditNotFoundError())
+    expect((await updateRequest(validBody())).status).toBe(404)
+
+    mocks.updateBooking.mockRejectedValue(new mocks.BookingEditAlreadyStartedError())
+    expect((await updateRequest(validBody())).status).toBe(409)
+
+    mocks.updateBooking.mockRejectedValue(new mocks.BookingEditNotAllowedError())
+    expect((await updateRequest(validBody())).status).toBe(409)
+  })
+})
 
 function validBody() {
   return { roomId, date: futureDate(), start: '10:00', end: '11:00', motif: 'Révision' }
@@ -149,6 +277,7 @@ describe('POST /api/bookings', () => {
     mocks.getRoom.mockReset().mockResolvedValue({ id: roomId })
     mocks.availability.mockReset().mockResolvedValue([{ roomId, status: 'free' }])
     mocks.createPendingBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'EN_ATTENTE' })
+    mocks.updateBooking.mockReset()
     mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'ANNULEE' })
     mocks.findPageByUserId.mockReset().mockResolvedValue({ items: [], total: 0 })
   })

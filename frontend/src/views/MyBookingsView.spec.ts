@@ -23,6 +23,12 @@ const bookings = [
     motif: 'Révision',
     statut: 'EN_ATTENTE' as const,
     motifRefus: null,
+    proposedRoomId: null,
+    proposedRoomName: null,
+    proposedBuilding: null,
+    proposedDebut: null,
+    proposedFin: null,
+    proposedMotif: null,
     createdAt: '2026-12-18T10:00:00.000Z',
   },
   {
@@ -35,6 +41,12 @@ const bookings = [
     motif: 'Atelier',
     statut: 'REFUSEE' as const,
     motifRefus: 'Salle indisponible',
+    proposedRoomId: null,
+    proposedRoomName: null,
+    proposedBuilding: null,
+    proposedDebut: null,
+    proposedFin: null,
+    proposedMotif: null,
     createdAt: '2026-12-18T10:00:00.000Z',
   },
   {
@@ -47,6 +59,12 @@ const bookings = [
     motif: 'Cours',
     statut: 'APPROUVEE' as const,
     motifRefus: null,
+    proposedRoomId: 'room-1',
+    proposedRoomName: 'Salle Atlas',
+    proposedBuilding: 'Bâtiment A',
+    proposedDebut: '2026-12-22T09:00:00.000Z',
+    proposedFin: '2026-12-22T10:00:00.000Z',
+    proposedMotif: 'Cours déplacé',
     createdAt: '2026-12-18T10:00:00.000Z',
   },
   {
@@ -59,6 +77,12 @@ const bookings = [
     motif: 'Atelier',
     statut: 'ANNULEE' as const,
     motifRefus: null,
+    proposedRoomId: null,
+    proposedRoomName: null,
+    proposedBuilding: null,
+    proposedDebut: null,
+    proposedFin: null,
+    proposedMotif: null,
     createdAt: '2026-12-18T10:00:00.000Z',
   },
 ]
@@ -85,7 +109,8 @@ describe('MyBookingsView', () => {
             template: '<a :href="to"><slot /></a>',
           },
           BookingRequestForm: {
-            template: '<div data-test="booking-request-form"></div>',
+            props: ['booking'],
+            template: '<div data-test="booking-request-form">{{ booking ? "Modifier la réservation" : "Nouvelle demande" }}</div>',
           },
         },
       },
@@ -111,6 +136,8 @@ describe('MyBookingsView', () => {
     expect(wrapper.find('.status-badge--refusee').text()).toBe('Refusée')
     expect(wrapper.find('.status-badge--annulee').text()).toBe('Annulée')
     expect(wrapper.text()).toContain('Salle indisponible')
+    expect(wrapper.text()).toContain('Modification en attente')
+    expect(wrapper.text()).toContain('Cours déplacé')
   })
 
   it('loads the next page and displays page metadata', async () => {
@@ -182,6 +209,30 @@ describe('MyBookingsView', () => {
     expect(mocks.cancelBooking).toHaveBeenCalledWith('booking-pending')
     expect(mocks.getMyBookings).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  })
+
+  it('opens the edit form for an editable booking and hides it for an ineligible status', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.findAll('.edit-booking-button')).toHaveLength(4)
+    await wrapper.findAll('.edit-booking-button')[0]!.trigger('click')
+
+    expect(wrapper.find('[data-test="booking-request-form"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Modifier la réservation')
+  })
+
+  it('reminds the user that cancelling also abandons an approved booking proposal', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const approvedCancel = wrapper.findAll('.cancel-booking-button')
+      .find((button) => button.attributes('aria-label')?.includes('Amphi Lumière'))
+    if (!approvedCancel) throw new Error('Approved booking cancellation action was not rendered.')
+    await approvedCancel.trigger('click')
+
+    expect(wrapper.get('[role="dialog"]').text()).toContain(
+      'La réservation d’origine et la modification en attente seront annulées.',
+    )
   })
 
   it('shows a retry action after a loading error', async () => {

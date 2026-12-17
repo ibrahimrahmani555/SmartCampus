@@ -64,6 +64,13 @@
       "when": 1797521901993,
       "tag": "0008_add_bookings",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797521901994,
+      "tag": "0009_add_booking_proposals",
+      "breakpoints": true
     }
   ]
 }

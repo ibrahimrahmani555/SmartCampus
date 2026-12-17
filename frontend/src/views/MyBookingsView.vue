@@ -64,14 +64,32 @@
                     <span class="status-badge" :class="`status-badge--${booking.statut.toLowerCase()}`">
                       {{ statusLabels[booking.statut] }}
                     </span>
+                    <span v-if="hasPendingChange(booking)" class="status-badge status-badge--en_attente">
+                      Modification en attente
+                    </span>
                   </td>
                   <td>
                     <span v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
                       {{ booking.motifRefus }}
                     </span>
+                    <span v-else-if="hasPendingChange(booking)" class="proposal-summary">
+                      <strong>{{ booking.proposedRoomName }}</strong>
+                      {{ formatDate(booking.proposedDebut!) }},
+                      {{ formatTime(booking.proposedDebut!) }} – {{ formatTime(booking.proposedFin!) }}
+                      <span>{{ booking.proposedMotif }}</span>
+                    </span>
                     <span v-else class="muted">—</span>
                   </td>
                   <td>
+                    <button
+                      v-if="canEdit(booking)"
+                      class="edit-booking-button"
+                      type="button"
+                      :aria-label="`Modifier la réservation pour ${booking.roomName}`"
+                      @click="startEditing(booking)"
+                    >
+                      {{ hasPendingChange(booking) ? 'Modifier la proposition' : 'Modifier' }}
+                    </button>
                     <button
                       v-if="canCancel(booking)"
                       class="cancel-booking-button"
@@ -99,6 +117,13 @@
                   {{ statusLabels[booking.statut] }}
                 </span>
               </div>
+              <p v-if="hasPendingChange(booking)" class="pending-change">
+                <span class="status-badge status-badge--en_attente">Modification en attente</span>
+                <strong>{{ booking.proposedRoomName }}</strong>
+                {{ formatDate(booking.proposedDebut!) }},
+                {{ formatTime(booking.proposedDebut!) }} – {{ formatTime(booking.proposedFin!) }}
+                <span>{{ booking.proposedMotif }}</span>
+              </p>
               <dl class="booking-details">
                 <div>
                   <dt>Date</dt>
@@ -112,6 +137,15 @@
               <p v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
                 <strong>Motif de l’administrateur :</strong> {{ booking.motifRefus }}
               </p>
+              <button
+                v-if="canEdit(booking)"
+                class="edit-booking-button"
+                type="button"
+                :aria-label="`Modifier la réservation pour ${booking.roomName}`"
+                @click="startEditing(booking)"
+              >
+                {{ hasPendingChange(booking) ? 'Modifier la proposition' : 'Modifier' }}
+              </button>
               <button
                 v-if="canCancel(booking)"
                 class="cancel-booking-button"
@@ -145,6 +179,14 @@
           </nav>
         </template>
 
+        <BookingRequestForm
+          v-if="editingBooking"
+          :key="editingBooking.id"
+          :booking="editingBooking"
+          embedded
+          @submitted="finishEditing"
+        />
+
         <div
           v-if="bookingToCancel"
           class="cancel-dialog-backdrop"
@@ -160,6 +202,9 @@
           >
             <h2 id="cancel-dialog-title">Confirmer l’annulation</h2>
             <p>Voulez-vous vraiment annuler cette réservation ?</p>
+            <p v-if="hasPendingChange(bookingToCancel)" class="cancel-error">
+              La réservation d’origine et la modification en attente seront annulées.
+            </p>
             <dl class="cancel-booking-details">
               <div>
                 <dt>Salle</dt>
@@ -215,6 +260,7 @@ const statusLabels: Record<BookingStatus, string> = {
 }
 const bookings = ref<MyBooking[]>([])
 const showBookingForm = ref(false)
+const editingBooking = ref<MyBooking | null>(null)
 const bookingToCancel = ref<MyBooking | null>(null)
 const cancelError = ref('')
 const cancelling = ref(false)
@@ -244,6 +290,25 @@ function canCancel(booking: MyBooking) {
     (booking.statut === 'EN_ATTENTE' || booking.statut === 'APPROUVEE')
     && new Date(booking.debut).getTime() > Date.now()
   )
+}
+
+function canEdit(booking: MyBooking) {
+  return canCancel(booking)
+}
+
+function hasPendingChange(booking: MyBooking) {
+  return booking.proposedDebut !== null
+}
+
+function startEditing(booking: MyBooking) {
+  if (!canEdit(booking)) return
+  showBookingForm.value = false
+  editingBooking.value = booking
+}
+
+function finishEditing() {
+  editingBooking.value = null
+  void loadPage(page.value)
 }
 
 function openCancelDialog(booking: MyBooking) {
@@ -559,7 +624,8 @@ h1 {
 }
 
 .cancel-booking-button,
-.confirm-cancel-button {
+.confirm-cancel-button,
+.edit-booking-button {
   min-height: 40px;
   padding: 8px 13px;
   border: 1px solid var(--refused);
@@ -569,6 +635,12 @@ h1 {
   cursor: pointer;
   font: inherit;
   font-weight: 700;
+}
+
+.edit-booking-button {
+  border-color: var(--booking-text);
+  color: var(--booking-text);
+  margin-inline-end: 6px;
 }
 
 .cancel-booking-button {
@@ -630,6 +702,23 @@ h1 {
 
 .cancel-error {
   color: var(--refused);
+}
+
+.proposal-summary,
+.pending-change {
+  display: grid;
+  gap: 4px;
+  color: var(--booking-muted);
+  font-size: 0.85rem;
+}
+
+.proposal-summary strong,
+.pending-change strong {
+  color: var(--booking-text);
+}
+
+.pending-change {
+  margin: 14px 0 0;
 }
 
 .pagination {
