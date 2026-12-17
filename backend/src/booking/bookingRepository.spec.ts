@@ -4,11 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/index.js'
 import { bookings, rooms, users } from '../db/schema.js'
 import * as bookingRepository from './bookingRepository.js'
+import type { NewBooking } from './bookingRepository.js'
 
 describe('bookingRepository', () => {
   const building = `SC34-${randomUUID()}`
+  const periodStart = new Date('2026-12-18T10:00:00.000Z')
+  const periodEnd = new Date('2026-12-18T12:00:00.000Z')
   let userId: string
   let roomId: string
+  let otherRoomId: string
 
   beforeEach(async () => {
     const [user] = await db
@@ -19,47 +23,94 @@ describe('bookingRepository', () => {
       .insert(rooms)
       .values({ name: 'Test room', building, capacity: 20, equipment: [] })
       .returning({ id: rooms.id })
+    const [otherRoom] = await db
+      .insert(rooms)
+      .values({ name: 'Other test room', building, capacity: 20, equipment: [] })
+      .returning({ id: rooms.id })
 
     userId = user.id
     roomId = room.id
+    otherRoomId = otherRoom.id
   })
 
   afterEach(async () => {
     await db.delete(bookings).where(eq(bookings.userId, userId))
+    await db.delete(rooms).where(eq(rooms.id, otherRoomId))
     await db.delete(rooms).where(eq(rooms.id, roomId))
     await db.delete(users).where(eq(users.id, userId))
   })
 
-  it('creates a pending booking and finds it by id and user', async () => {
-    const debut = new Date('2026-12-18T10:00:00.000Z')
-    const fin = new Date('2026-12-18T11:00:00.000Z')
-    const created = await bookingRepository.create({ userId, roomId, debut, fin, motif: 'Révision' })
+  async function createBooking(overrides: Partial<NewBooking> = {}) {
+    return bookingRepository.create({
+      userId,
+      roomId,
+      debut: periodStart,
+      fin: periodEnd,
+      motif: 'Test booking',
+      ...overrides,
+    })
+  }
 
-    expect(created).toMatchObject({ userId, roomId, debut, fin, statut: 'EN_ATTENTE' })
+  it('creates a pending booking and finds it by id and user', async () => {
+    const created = await createBooking({ motif: 'Révision' })
+
+    expect(created).toMatchObject({ userId, roomId, debut: periodStart, fin: periodEnd, statut: 'EN_ATTENTE' })
     expect(await bookingRepository.findById(created.id)).toMatchObject({ id: created.id })
     expect(await bookingRepository.findByUserId(userId)).toEqual([expect.objectContaining({ id: created.id })])
   })
 
+  it.each([
+    { debut: '11:00', fin: '13:00', expected: true },
+    { debut: '09:00', fin: '11:00', expected: true },
+    { debut: '10:30', fin: '11:30', expected: true },
+    { debut: '09:00', fin: '13:00', expected: true },
+    { debut: '12:00', fin: '14:00', expected: false },
+    { debut: '08:00', fin: '10:00', expected: false },
+  ])('detects overlap from $debut to $fin', async ({ debut, fin, expected }) => {
+    await createBooking({ statut: 'APPROUVEE' })
+
+    const asDate = (time: string) => new Date(`2026-12-18T${time}:00.000Z`)
+    expect(await bookingRepository.hasConflict(roomId, asDate(debut), asDate(fin))).toBe(expected)
+  })
+
+  it('ignores approved bookings in another room', async () => {
+    await createBooking({ statut: 'APPROUVEE' })
+
+    expect(await bookingRepository.hasConflict(otherRoomId, periodStart, periodEnd)).toBe(false)
+  })
+
+  it.each(['EN_ATTENTE', 'ANNULEE'] as const)('ignores bookings with status %s', async (statut) => {
+    await createBooking({ statut })
+
+    expect(await bookingRepository.hasConflict(roomId, periodStart, periodEnd)).toBe(false)
+  })
+
+  it('excludes the booking id supplied for modification', async () => {
+    const approved = await createBooking({ statut: 'APPROUVEE' })
+
+    expect(await bookingRepository.hasConflict(roomId, periodStart, periodEnd)).toBe(true)
+    expect(await bookingRepository.hasConflict(roomId, periodStart, periodEnd, approved.id)).toBe(false)
+  })
+
+  it('still finds another conflict when excluding a different booking', async () => {
+    const excluded = await createBooking({ statut: 'APPROUVEE' })
+    await createBooking({ statut: 'APPROUVEE' })
+
+    expect(await bookingRepository.hasConflict(roomId, periodStart, periodEnd, excluded.id)).toBe(true)
+  })
+
   it('finds bookings overlapping a room period, excluding touching boundaries', async () => {
-    const overlapping = await bookingRepository.create({
-      userId,
-      roomId,
-      debut: new Date('2026-12-18T10:00:00.000Z'),
-      fin: new Date('2026-12-18T11:00:00.000Z'),
-      motif: 'Révision',
-    })
-    await bookingRepository.create({
-      userId,
-      roomId,
-      debut: new Date('2026-12-18T11:00:00.000Z'),
-      fin: new Date('2026-12-18T12:00:00.000Z'),
+    const overlapping = await createBooking({ motif: 'Révision' })
+    await createBooking({
+      debut: new Date('2026-12-18T12:00:00.000Z'),
+      fin: new Date('2026-12-18T13:00:00.000Z'),
       motif: 'Cours',
     })
 
     const found = await bookingRepository.findByRoomAndPeriod(
       roomId,
       new Date('2026-12-18T10:30:00.000Z'),
-      new Date('2026-12-18T11:00:00.000Z'),
+      new Date('2026-12-18T12:00:00.000Z'),
     )
 
     expect(found.map((booking) => booking.id)).toEqual([overlapping.id])
@@ -67,13 +118,36 @@ describe('bookingRepository', () => {
 
   it('rejects bookings whose end is not after their start', async () => {
     await expect(
-      bookingRepository.create({
-        userId,
-        roomId,
+      createBooking({
         debut: new Date('2026-12-18T11:00:00.000Z'),
         fin: new Date('2026-12-18T11:00:00.000Z'),
         motif: 'Période invalide',
       }),
     ).rejects.toThrow()
+  })
+
+  it('allows only one of two simultaneous overlapping approvals', async () => {
+    const first = await createBooking()
+    const second = await createBooking({
+      debut: new Date('2026-12-18T10:30:00.000Z'),
+      fin: new Date('2026-12-18T11:30:00.000Z'),
+    })
+
+    const results = await Promise.allSettled([
+      bookingRepository.approveBooking(first.id),
+      bookingRepository.approveBooking(second.id),
+    ])
+    const succeeded = results.filter((result) => result.status === 'fulfilled')
+    const failed = results.filter((result) => result.status === 'rejected')
+
+    expect(succeeded).toHaveLength(1)
+    expect(failed).toHaveLength(1)
+    if (failed[0].status === 'rejected') {
+      expect(failed[0].reason).toBeInstanceOf(bookingRepository.BookingConflictError)
+    }
+
+    const userBookings = await bookingRepository.findByUserId(userId)
+    expect(userBookings.filter((booking) => booking.statut === 'APPROUVEE')).toHaveLength(1)
+    expect(userBookings.filter((booking) => booking.statut === 'EN_ATTENTE')).toHaveLength(1)
   })
 })

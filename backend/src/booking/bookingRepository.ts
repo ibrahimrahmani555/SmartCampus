@@ -1,12 +1,81 @@
-import { and, asc, eq, gt, lt } from 'drizzle-orm'
+import { and, asc, eq, gt, lt, ne } from 'drizzle-orm'
 import { db } from '../db/index.js'
-import { bookings } from '../db/schema.js'
+import { bookings, rooms } from '../db/schema.js'
 
 export type NewBooking = typeof bookings.$inferInsert
+
+export class BookingConflictError extends Error {
+  constructor() {
+    super('Une réservation approuvée existe déjà pour cette salle et cette période.')
+    this.name = 'BookingConflictError'
+  }
+}
+
+function conflictCondition(roomId: string, debut: Date, fin: Date, excludeBookingId?: string) {
+  return and(
+    eq(bookings.roomId, roomId),
+    eq(bookings.statut, 'APPROUVEE'),
+    lt(bookings.debut, fin),
+    gt(bookings.fin, debut),
+    excludeBookingId ? ne(bookings.id, excludeBookingId) : undefined,
+  )
+}
 
 export async function create(booking: NewBooking) {
   const [createdBooking] = await db.insert(bookings).values(booking).returning()
   return createdBooking
+}
+
+export async function hasConflict(
+  roomId: string,
+  debut: Date,
+  fin: Date,
+  excludeBookingId?: string,
+) {
+  const [conflict] = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(conflictCondition(roomId, debut, fin, excludeBookingId))
+    .limit(1)
+
+  return conflict !== undefined
+}
+
+export async function approveBooking(bookingId: string) {
+  return db.transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .for('update')
+      .limit(1)
+
+    if (!booking) throw new Error('Réservation introuvable.')
+    if (booking.statut !== 'EN_ATTENTE') throw new Error('Seules les réservations en attente peuvent être approuvées.')
+
+    await tx
+      .select({ id: rooms.id })
+      .from(rooms)
+      .where(eq(rooms.id, booking.roomId))
+      .for('update')
+
+    const [conflict] = await tx
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(conflictCondition(booking.roomId, booking.debut, booking.fin, booking.id))
+      .limit(1)
+
+    if (conflict) throw new BookingConflictError()
+
+    const [approvedBooking] = await tx
+      .update(bookings)
+      .set({ statut: 'APPROUVEE', updatedAt: new Date() })
+      .where(and(eq(bookings.id, bookingId), eq(bookings.statut, 'EN_ATTENTE')))
+      .returning()
+
+    if (!approvedBooking) throw new Error('La réservation n’est plus en attente.')
+    return approvedBooking
+  })
 }
 
 export async function findById(id: string) {
