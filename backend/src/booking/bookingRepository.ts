@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, lt, ne } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, lt, ne } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { bookings, rooms } from '../db/schema.js'
 
@@ -15,6 +15,20 @@ export class BookingRoomUnavailableError extends Error {
   constructor() {
     super('La salle est introuvable ou inactive.')
     this.name = 'BookingRoomUnavailableError'
+  }
+}
+
+export class BookingCancellationNotFoundError extends Error {
+  constructor() {
+    super('La réservation est introuvable.')
+    this.name = 'BookingCancellationNotFoundError'
+  }
+}
+
+export class BookingCancellationNotAllowedError extends Error {
+  constructor() {
+    super('Cette réservation ne peut plus être annulée.')
+    this.name = 'BookingCancellationNotAllowedError'
   }
 }
 
@@ -111,6 +125,57 @@ export async function approveBooking(bookingId: string) {
     if (!approvedBooking) throw new Error('La réservation n’est plus en attente.')
     return approvedBooking
   })
+}
+
+export async function cancelBooking(bookingId: string, userId: string) {
+  return db.transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .for('update')
+      .limit(1)
+
+    if (!booking || booking.userId !== userId) throw new BookingCancellationNotFoundError()
+    if (booking.statut !== 'EN_ATTENTE' && booking.statut !== 'APPROUVEE') {
+      throw new BookingCancellationNotAllowedError()
+    }
+
+    const now = new Date()
+    if (booking.debut <= now) throw new BookingCancellationNotAllowedError()
+
+    const [cancelledBooking] = await tx
+      .update(bookings)
+      .set({ statut: 'ANNULEE', updatedAt: now })
+      .where(and(
+        eq(bookings.id, bookingId),
+        eq(bookings.userId, userId),
+        inArray(bookings.statut, ['EN_ATTENTE', 'APPROUVEE']),
+        gt(bookings.debut, now),
+      ))
+      .returning()
+
+    if (!cancelledBooking) throw new BookingCancellationNotAllowedError()
+    return cancelledBooking
+  })
+}
+
+export async function findApprovedOverlapping(roomIds: string[], from: Date, to: Date) {
+  if (roomIds.length === 0) return []
+
+  return db
+    .select({
+      roomId: bookings.roomId,
+      from: bookings.debut,
+      to: bookings.fin,
+    })
+    .from(bookings)
+    .where(and(
+      inArray(bookings.roomId, roomIds),
+      eq(bookings.statut, 'APPROUVEE'),
+      lt(bookings.debut, to),
+      gt(bookings.fin, from),
+    ))
 }
 
 export async function findById(id: string) {

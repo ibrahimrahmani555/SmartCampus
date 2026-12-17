@@ -222,4 +222,65 @@ describe('bookingRepository', () => {
     expect(userBookings.filter((booking) => booking.statut === 'APPROUVEE')).toHaveLength(1)
     expect(userBookings.filter((booking) => booking.statut === 'EN_ATTENTE')).toHaveLength(1)
   })
+
+  it.each(['EN_ATTENTE', 'APPROUVEE'] as const)('cancels a future %s booking without deleting it', async (statut) => {
+    const debut = new Date(Date.now() + 60 * 60 * 1000)
+    const fin = new Date(debut.getTime() + 60 * 60 * 1000)
+    const booking = await createBooking({ statut, debut, fin })
+
+    const cancelled = await bookingRepository.cancelBooking(booking.id, userId)
+
+    expect(cancelled).toMatchObject({ id: booking.id, statut: 'ANNULEE' })
+    expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut: 'ANNULEE' })
+  })
+
+  it('does not allow a different user to cancel the booking', async () => {
+    const booking = await createBooking({
+      debut: new Date(Date.now() + 60 * 60 * 1000),
+      fin: new Date(Date.now() + 2 * 60 * 60 * 1000),
+    })
+
+    await expect(bookingRepository.cancelBooking(booking.id, otherUserId))
+      .rejects.toBeInstanceOf(bookingRepository.BookingCancellationNotFoundError)
+    expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut: 'EN_ATTENTE' })
+  })
+
+  it.each(['REFUSEE', 'ANNULEE'] as const)('does not allow cancelling a %s booking', async (statut) => {
+    const booking = await createBooking({
+      statut,
+      debut: new Date(Date.now() + 60 * 60 * 1000),
+      fin: new Date(Date.now() + 2 * 60 * 60 * 1000),
+    })
+
+    await expect(bookingRepository.cancelBooking(booking.id, userId))
+      .rejects.toBeInstanceOf(bookingRepository.BookingCancellationNotAllowedError)
+    expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut })
+  })
+
+  it.each(['EN_ATTENTE', 'APPROUVEE'] as const)('does not allow cancelling a started %s booking', async (statut) => {
+    const debut = new Date(Date.now() - 60 * 60 * 1000)
+    const booking = await createBooking({
+      statut,
+      debut,
+      fin: new Date(debut.getTime() + 2 * 60 * 60 * 1000),
+    })
+
+    await expect(bookingRepository.cancelBooking(booking.id, userId))
+      .rejects.toBeInstanceOf(bookingRepository.BookingCancellationNotAllowedError)
+    expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut })
+  })
+
+  it('removes a cancelled approved booking from room availability immediately', async () => {
+    const debut = new Date(Date.now() + 60 * 60 * 1000)
+    const fin = new Date(debut.getTime() + 60 * 60 * 1000)
+    const booking = await createBooking({ statut: 'APPROUVEE', debut, fin })
+
+    expect(await bookingRepository.findApprovedOverlapping([roomId], debut, fin)).toEqual([
+      { roomId, from: debut, to: fin },
+    ])
+
+    await bookingRepository.cancelBooking(booking.id, userId)
+
+    expect(await bookingRepository.findApprovedOverlapping([roomId], debut, fin)).toEqual([])
+  })
 })
