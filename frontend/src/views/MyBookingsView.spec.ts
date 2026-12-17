@@ -71,14 +71,32 @@ describe('MyBookingsView', () => {
 
   function mountPage() {
     return mount(MyBookingsView, {
-      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+      global: {
+        stubs: {
+          RouterLink: {
+            props: ['to'],
+            template: '<a :href="to"><slot /></a>',
+          },
+          BookingRequestForm: {
+            template: '<div data-test="booking-request-form"></div>',
+          },
+        },
+      },
     })
   }
+
+  it('keeps the page content in a flexible column beside the sidebar', async () => {
+    const wrapper = mountPage()
+
+    expect(wrapper.get('.my-bookings-page > aside').element.tagName).toBe('ASIDE')
+    expect(wrapper.get('.my-bookings-page > .bookings-main .bookings-content').element.tagName).toBe('SECTION')
+  })
 
   it('lists only the returned bookings with readable status badges and refusal reason', async () => {
     const wrapper = mountPage()
     await flushPromises()
 
+    expect(wrapper.get('.request-button').text()).toContain('Faire une demande')
     expect(wrapper.text()).toContain('Salle Atlas')
     expect(wrapper.text()).toContain('Salle Cèdre')
     expect(wrapper.find('.status-badge--en_attente').text()).toBe('En attente')
@@ -109,8 +127,23 @@ describe('MyBookingsView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Vous n’avez pas encore de demande ou de réservation.')
-    expect(wrapper.text()).toContain('Faire une demande')
+    expect(wrapper.get('.request-button').text()).toContain('Faire une demande')
     expect(wrapper.find('.bookings-table').exists()).toBe(false)
+  })
+
+  it('opens and closes the request form inline without navigating away', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('a[href="/bookings/new"]').exists()).toBe(false)
+    await wrapper.get('.request-button').trigger('click')
+
+    expect(wrapper.find('[data-test="booking-request-form"]').exists()).toBe(true)
+    expect(wrapper.get('.request-button').attributes('aria-expanded')).toBe('true')
+
+    await wrapper.get('.request-button').trigger('click')
+    expect(wrapper.find('[data-test="booking-request-form"]').exists()).toBe(false)
+    expect(wrapper.get('.request-button').attributes('aria-expanded')).toBe('false')
   })
 
   it('shows a retry action after a loading error', async () => {

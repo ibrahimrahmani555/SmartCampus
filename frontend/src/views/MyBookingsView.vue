@@ -1,117 +1,136 @@
 <template>
   <main class="my-bookings-page">
     <AppSidebar />
-    <section class="bookings-content" aria-labelledby="bookings-title">
-      <header class="bookings-header">
-        <p class="eyebrow">Espace personnel</p>
-        <h1 id="bookings-title">Mes demandes et mes réservations</h1>
-        <p class="subtitle">Retrouvez le statut et les détails de vos demandes.</p>
-      </header>
+    <div class="bookings-main">
+      <section class="bookings-content" aria-labelledby="bookings-title">
+        <header class="bookings-header">
+          <div class="bookings-heading-copy">
+            <p class="eyebrow">Espace personnel</p>
+            <h1 id="bookings-title">Mes demandes et mes réservations</h1>
+            <p class="subtitle">Retrouvez le statut et les détails de vos demandes.</p>
+          </div>
+          <button
+            class="request-button"
+            type="button"
+            :aria-expanded="showBookingForm"
+            @click="showBookingForm = !showBookingForm"
+          >
+            {{ showBookingForm ? 'Fermer le formulaire' : 'Faire une demande' }}
+            <span aria-hidden="true">{{ showBookingForm ? '×' : '+' }}</span>
+          </button>
+        </header>
 
-      <p v-if="loading" class="state-message" role="status">Chargement de vos réservations…</p>
+        <BookingRequestForm
+          v-if="showBookingForm"
+          embedded
+          @submitted="loadPage(page)"
+        />
 
-      <div v-else-if="errorMessage" class="state-message state-message--error" role="alert">
-        <p>Vos réservations ne peuvent pas être chargées pour le moment.</p>
-        <button class="secondary-button" type="button" @click="loadPage(page)">
-          Réessayer
-        </button>
-      </div>
+        <p v-if="loading" class="state-message" role="status">Chargement de vos réservations…</p>
 
-      <div v-else-if="bookings.length === 0" class="state-message empty-state">
-        <p>Vous n’avez pas encore de demande ou de réservation.</p>
-        <RouterLink class="primary-button" to="/bookings/new">Faire une demande</RouterLink>
-      </div>
-
-      <template v-else>
-        <div class="bookings-table-wrap">
-          <table class="bookings-table">
-            <thead>
-              <tr>
-                <th scope="col">Salle</th>
-                <th scope="col">Date</th>
-                <th scope="col">Créneau</th>
-                <th scope="col">Statut</th>
-                <th scope="col">Motif de refus</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="booking in bookings" :key="booking.id">
-                <td>
-                  <strong>{{ booking.roomName }}</strong>
-                  <span class="building">{{ booking.building }}</span>
-                </td>
-                <td>{{ formatDate(booking.debut) }}</td>
-                <td>{{ formatTime(booking.debut) }} – {{ formatTime(booking.fin) }}</td>
-                <td>
-                  <span class="status-badge" :class="`status-badge--${booking.statut.toLowerCase()}`">
-                    {{ statusLabels[booking.statut] }}
-                  </span>
-                </td>
-                <td>
-                  <span v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
-                    {{ booking.motifRefus }}
-                  </span>
-                  <span v-else class="muted">—</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div v-else-if="errorMessage" class="state-message state-message--error" role="alert">
+          <p>Vos réservations ne peuvent pas être chargées pour le moment.</p>
+          <button class="secondary-button" type="button" @click="loadPage(page)">
+            Réessayer
+          </button>
         </div>
 
-        <div class="booking-cards">
-          <article v-for="booking in bookings" :key="booking.id" class="booking-card">
-            <div class="booking-card__heading">
-              <div>
-                <h2>{{ booking.roomName }}</h2>
-                <p class="building">{{ booking.building }}</p>
-              </div>
-              <span class="status-badge" :class="`status-badge--${booking.statut.toLowerCase()}`">
-                {{ statusLabels[booking.statut] }}
-              </span>
-            </div>
-            <dl class="booking-details">
-              <div>
-                <dt>Date</dt>
-                <dd>{{ formatDate(booking.debut) }}</dd>
-              </div>
-              <div>
-                <dt>Créneau</dt>
-                <dd>{{ formatTime(booking.debut) }} – {{ formatTime(booking.fin) }}</dd>
-              </div>
-            </dl>
-            <p v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
-              <strong>Motif de l’administrateur :</strong> {{ booking.motifRefus }}
-            </p>
-          </article>
+        <div v-else-if="bookings.length === 0" class="state-message empty-state">
+          <p>Vous n’avez pas encore de demande ou de réservation.</p>
         </div>
 
-        <nav class="pagination" aria-label="Pagination des réservations">
-          <button
-            class="secondary-button"
-            type="button"
-            :disabled="loading || page <= 1"
-            @click="loadPage(page - 1)"
-          >
-            Précédent
-          </button>
-          <span>Page {{ page }} sur {{ pagination.totalPages }}</span>
-          <button
-            class="secondary-button"
-            type="button"
-            :disabled="loading || page >= pagination.totalPages"
-            @click="loadPage(page + 1)"
-          >
-            Suivant
-          </button>
-        </nav>
-      </template>
-    </section>
+        <template v-else>
+          <div class="bookings-table-wrap">
+            <table class="bookings-table">
+              <thead>
+                <tr>
+                  <th scope="col">Salle</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Créneau</th>
+                  <th scope="col">Statut</th>
+                  <th scope="col">Motif de refus</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="booking in bookings" :key="booking.id">
+                  <td>
+                    <strong>{{ booking.roomName }}</strong>
+                    <span class="building">{{ booking.building }}</span>
+                  </td>
+                  <td>{{ formatDate(booking.debut) }}</td>
+                  <td>{{ formatTime(booking.debut) }} – {{ formatTime(booking.fin) }}</td>
+                  <td>
+                    <span class="status-badge" :class="`status-badge--${booking.statut.toLowerCase()}`">
+                      {{ statusLabels[booking.statut] }}
+                    </span>
+                  </td>
+                  <td>
+                    <span v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
+                      {{ booking.motifRefus }}
+                    </span>
+                    <span v-else class="muted">—</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="booking-cards">
+            <article v-for="booking in bookings" :key="booking.id" class="booking-card">
+              <div class="booking-card__heading">
+                <div>
+                  <h2>{{ booking.roomName }}</h2>
+                  <p class="building">{{ booking.building }}</p>
+                </div>
+                <span class="status-badge" :class="`status-badge--${booking.statut.toLowerCase()}`">
+                  {{ statusLabels[booking.statut] }}
+                </span>
+              </div>
+              <dl class="booking-details">
+                <div>
+                  <dt>Date</dt>
+                  <dd>{{ formatDate(booking.debut) }}</dd>
+                </div>
+                <div>
+                  <dt>Créneau</dt>
+                  <dd>{{ formatTime(booking.debut) }} – {{ formatTime(booking.fin) }}</dd>
+                </div>
+              </dl>
+              <p v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
+                <strong>Motif de l’administrateur :</strong> {{ booking.motifRefus }}
+              </p>
+            </article>
+          </div>
+
+          <nav class="pagination" aria-label="Pagination des réservations">
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="loading || page <= 1"
+              @click="loadPage(page - 1)"
+            >
+              Précédent
+            </button>
+            <span>Page {{ page }} sur {{ pagination.totalPages }}</span>
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="loading || page >= pagination.totalPages"
+              @click="loadPage(page + 1)"
+            >
+              Suivant
+            </button>
+          </nav>
+        </template>
+      </section>
+    </div>
   </main>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
+import BookingRequestForm from '../components/BookingRequestForm.vue'
 import { getMyBookings, type BookingStatus, type MyBooking } from '../services/bookings'
 
 const statusLabels: Record<BookingStatus, string> = {
@@ -121,6 +140,7 @@ const statusLabels: Record<BookingStatus, string> = {
   ANNULEE: 'Annulée',
 }
 const bookings = ref<MyBooking[]>([])
+const showBookingForm = ref(false)
 const loading = ref(true)
 const errorMessage = ref(false)
 const page = ref(1)
@@ -164,11 +184,11 @@ onMounted(() => {
 
 <style scoped>
 .my-bookings-page {
-  --page-bg: var(--cream, #f4f3ee);
-  --booking-surface: #fffdf7;
+  --page-bg: var(--cream, #f4f6ec);
+  --booking-surface: #fbf9f4;
   --booking-text: var(--green, #173b32);
   --booking-muted: var(--text-muted, #686b61);
-  --booking-border: #dedecf;
+  --booking-border: #e6e2d8;
   --pending: #9a5c00;
   --pending-bg: #fff0c2;
   --approved: #216b2c;
@@ -190,8 +210,50 @@ onMounted(() => {
   padding: 48px 0 72px;
 }
 
+.bookings-main {
+  flex: 1;
+  min-width: 0;
+  background-color: var(--page-bg);
+}
+
 .bookings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
   margin-bottom: 34px;
+}
+
+.bookings-heading-copy {
+  min-width: 0;
+}
+
+.request-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 18px;
+  border: 1px solid var(--gold, #ad8b3a);
+  border-radius: 999px;
+  background: var(--green, #173b32);
+  color: var(--cream, #f8f6ed);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.request-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(18, 53, 26, 0.18);
+}
+
+.request-button span {
+  color: var(--yellow, #ffc700);
 }
 
 .eyebrow {
@@ -220,8 +282,9 @@ h1 {
 .bookings-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--booking-border);
-  border-radius: 16px;
+  border-radius: 24px;
   background: var(--booking-surface);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
 }
 
 .bookings-table {
@@ -232,14 +295,15 @@ h1 {
 
 .bookings-table th,
 .bookings-table td {
-  padding: 14px 16px;
+  padding: 16px 18px;
   border-bottom: 1px solid var(--booking-border);
   vertical-align: top;
 }
 
 .bookings-table th {
-  color: var(--booking-muted);
-  font-size: 0.82rem;
+  background: #f1f3ec;
+  color: var(--booking-text);
+  font-size: 0.78rem;
   font-weight: 700;
 }
 
@@ -297,8 +361,9 @@ h1 {
 .state-message {
   padding: 20px;
   border: 1px solid var(--booking-border);
-  border-radius: 16px;
+  border-radius: 24px;
   background: var(--booking-surface);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
 }
 
 .booking-card__heading {
@@ -310,7 +375,10 @@ h1 {
 
 .booking-card h2 {
   margin-bottom: 4px;
-  font-size: 1.2rem;
+  color: var(--booking-text);
+  font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif);
+  font-size: clamp(1.5rem, 2.1vw, 2rem);
+  font-weight: 500;
 }
 
 .booking-details {
@@ -354,7 +422,6 @@ h1 {
   justify-content: space-between;
 }
 
-.primary-button,
 .secondary-button {
   display: inline-flex;
   align-items: center;
@@ -363,17 +430,12 @@ h1 {
   padding: 9px 14px;
   border: 1px solid var(--booking-text);
   border-radius: 9px;
-  background: var(--booking-text);
-  color: var(--booking-surface);
+  background: transparent;
+  color: var(--booking-text);
   cursor: pointer;
   font: inherit;
   font-weight: 700;
   text-decoration: none;
-}
-
-.secondary-button {
-  background: transparent;
-  color: var(--booking-text);
 }
 
 .secondary-button:disabled {
@@ -389,35 +451,18 @@ h1 {
   margin-top: 24px;
 }
 
-@media (prefers-color-scheme: dark) {
-  .my-bookings-page {
-    --page-bg: #121b17;
-    --booking-surface: #1c2923;
-    --booking-text: #edf2e8;
-    --booking-muted: #c0c9bd;
-    --booking-border: #405248;
-    --pending: #ffd879;
-    --pending-bg: #594319;
-    --approved: #a6e2b4;
-    --approved-bg: #21452d;
-    --refused: #ff9a91;
-    --refused-bg: #512a28;
-    --cancelled: #dedede;
-    --cancelled-bg: #444a46;
-  }
-
-  .primary-button {
-    border-color: #c9b458;
-    background: #c9b458;
-    color: #17231d;
-  }
-}
-
-@media (max-width: 760px) {
+@media (max-width: 1024px) {
   .my-bookings-page {
     display: block;
   }
 
+  .bookings-main {
+    width: 100%;
+  }
+
+}
+
+@media (max-width: 760px) {
   .bookings-content {
     width: calc(100% - 32px);
     padding: 28px 0 48px;
@@ -433,7 +478,13 @@ h1 {
   }
 
   .bookings-header {
+    align-items: stretch;
+    flex-direction: column;
     margin-bottom: 24px;
+  }
+
+  .request-button {
+    align-self: flex-start;
   }
 }
 
