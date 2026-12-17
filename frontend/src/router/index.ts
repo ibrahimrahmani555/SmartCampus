@@ -7,6 +7,7 @@ import ResetPasswordView from '../views/ResetPasswordView.vue'
 import RoomsView from '../views/RoomsView.vue'
 import WeekCalendar from '../views/WeekCalendar.vue'
 import BookingRequestView from '../views/BookingRequestView.vue'
+import MyBookingsView from '../views/MyBookingsView.vue'
 import { h } from 'vue'
 import { useAuth, type Permission } from '../composables/useAuth'
 
@@ -47,6 +48,12 @@ const router = createRouter({
       path: '/bookings/new',
       name: 'booking-new',
       component: BookingRequestView,
+      meta: { requiresAuth: true, permission: 'rooms:read' as Permission },
+    },
+    {
+      path: '/bookings/me',
+      name: 'my-bookings',
+      component: MyBookingsView,
       meta: { requiresAuth: true, permission: 'rooms:read' as Permission },
     },
     {

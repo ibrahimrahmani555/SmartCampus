@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, lt, ne } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, lt, ne } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { bookings, rooms } from '../db/schema.js'
 
@@ -124,6 +124,35 @@ export async function findByUserId(userId: string) {
     .from(bookings)
     .where(eq(bookings.userId, userId))
     .orderBy(asc(bookings.debut))
+}
+
+export async function findPageByUserId(userId: string, page: number, pageSize: number) {
+  const [totalResult] = await db
+    .select({ total: count() })
+    .from(bookings)
+    .where(eq(bookings.userId, userId))
+
+  const items = await db
+    .select({
+      id: bookings.id,
+      roomId: rooms.id,
+      roomName: rooms.name,
+      building: rooms.building,
+      debut: bookings.debut,
+      fin: bookings.fin,
+      motif: bookings.motif,
+      statut: bookings.statut,
+      motifRefus: bookings.motifRefus,
+      createdAt: bookings.createdAt,
+    })
+    .from(bookings)
+    .innerJoin(rooms, eq(bookings.roomId, rooms.id))
+    .where(eq(bookings.userId, userId))
+    .orderBy(desc(bookings.debut), desc(bookings.id))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize)
+
+  return { items, total: totalResult.total }
 }
 
 export async function findByRoomAndPeriod(roomId: string, periodStart: Date, periodEnd: Date) {

@@ -14,6 +14,10 @@ const dateSchema = z.string()
   }, 'INVALID_DATE')
 
 const timeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'INVALID_TIME')
+const paginationSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(10),
+})
 
 const createBookingSchema = z.object({
   roomId: z.uuid('INVALID_ROOM'),
@@ -35,6 +39,31 @@ function validationErrors(error: z.ZodError) {
 export const bookingRoutes = new Hono<{ Variables: { user: AuthUser } }>()
 
 bookingRoutes.use('*', requireSession)
+
+bookingRoutes.get('/me', async (c) => {
+  const parsed = paginationSchema.safeParse({
+    page: c.req.query('page'),
+    pageSize: c.req.query('pageSize'),
+  })
+  if (!parsed.success) {
+    return c.json({
+      code: 'INVALID_PAGINATION',
+      message: 'Les paramètres de pagination sont invalides.',
+    }, 400)
+  }
+
+  const { page, pageSize } = parsed.data
+  const { items, total } = await bookingRepository.findPageByUserId(c.get('user').id, page, pageSize)
+  return c.json({
+    items,
+    pagination: {
+      page,
+      pageSize,
+      total,
+      totalPages: Math.ceil(total / pageSize),
+    },
+  })
+})
 
 bookingRoutes.post('/', async (c) => {
   let body: unknown

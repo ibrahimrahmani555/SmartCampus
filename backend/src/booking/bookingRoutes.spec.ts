@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getRoom: vi.fn(),
   availability: vi.fn(),
   createPendingBooking: vi.fn(),
+  findPageByUserId: vi.fn(),
   BookingConflictError: class BookingConflictError extends Error {},
   BookingRoomUnavailableError: class BookingRoomUnavailableError extends Error {},
 }))
@@ -25,6 +26,7 @@ vi.mock('./bookingRepository.js', () => ({
   BookingConflictError: mocks.BookingConflictError,
   BookingRoomUnavailableError: mocks.BookingRoomUnavailableError,
   createPendingBooking: mocks.createPendingBooking,
+  findPageByUserId: mocks.findPageByUserId,
 }))
 
 import app from '../index.js'
@@ -63,6 +65,46 @@ describe('POST /api/bookings', () => {
     mocks.getRoom.mockReset().mockResolvedValue({ id: roomId })
     mocks.availability.mockReset().mockResolvedValue([{ roomId, status: 'free' }])
     mocks.createPendingBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'EN_ATTENTE' })
+    mocks.findPageByUserId.mockReset().mockResolvedValue({ items: [], total: 0 })
+  })
+
+  it('returns only the current session user bookings with pagination', async () => {
+    mocks.findPageByUserId.mockResolvedValue({
+      items: [{ id: 'booking-a', roomName: 'Salle Atlas', statut: 'EN_ATTENTE' }],
+      total: 1,
+    })
+    const response = await app.request(`/api/bookings/me?page=1&pageSize=10&userId=${roomId}`, {
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      items: [{ id: 'booking-a' }],
+      pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+    })
+    expect(mocks.findPageByUserId).toHaveBeenCalledWith(userId, 1, 10)
+  })
+
+  it('does not expose bookings without a session, even on a direct API request', async () => {
+    mocks.findWithUser.mockResolvedValue(undefined)
+    const response = await app.request('/api/bookings/me?page=1&pageSize=10')
+
+    expect(response.status).toBe(401)
+    expect(mocks.findPageByUserId).not.toHaveBeenCalled()
+  })
+
+  it('uses default pagination and rejects page sizes over 50', async () => {
+    const defaultResponse = await app.request('/api/bookings/me', {
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+    expect(defaultResponse.status).toBe(200)
+    expect(mocks.findPageByUserId).toHaveBeenCalledWith(userId, 1, 10)
+
+    const invalidResponse = await app.request('/api/bookings/me?page=0&pageSize=51', {
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+    expect(invalidResponse.status).toBe(400)
+    expect(mocks.findPageByUserId).toHaveBeenCalledOnce()
   })
 
   it('creates a pending request using the session user', async () => {

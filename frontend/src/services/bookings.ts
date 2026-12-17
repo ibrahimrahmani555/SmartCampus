@@ -11,6 +11,31 @@ export interface CreatedBooking {
   statut: 'EN_ATTENTE'
 }
 
+export type BookingStatus = 'EN_ATTENTE' | 'APPROUVEE' | 'REFUSEE' | 'ANNULEE'
+
+export interface MyBooking {
+  id: string
+  roomId: string
+  roomName: string
+  building: string
+  debut: string
+  fin: string
+  motif: string
+  statut: BookingStatus
+  motifRefus: string | null
+  createdAt: string
+}
+
+export interface MyBookingsPage {
+  items: MyBooking[]
+  pagination: {
+    page: number
+    pageSize: number
+    total: number
+    totalPages: number
+  }
+}
+
 export class BookingRequestError extends Error {
   constructor(
     message: string,
@@ -21,6 +46,33 @@ export class BookingRequestError extends Error {
     super(message)
     this.name = 'BookingRequestError'
   }
+}
+
+export async function getMyBookings(page = 1, pageSize = 10): Promise<MyBookingsPage> {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  const response = await fetch(`/api/bookings/me?${params.toString()}`, { credentials: 'include' })
+  const data = (await response.json()) as {
+    items?: MyBooking[]
+    pagination?: MyBookingsPage['pagination']
+    message?: string
+    code?: string
+    fieldErrors?: Record<string, string>
+  }
+
+  if (!response.ok) {
+    throw new BookingRequestError(
+      data.message ?? 'Impossible de charger vos réservations.',
+      response.status,
+      data.code,
+      data.fieldErrors,
+    )
+  }
+
+  if (!Array.isArray(data.items) || !data.pagination) {
+    throw new BookingRequestError('La réponse des réservations est invalide.', response.status, 'INVALID_RESPONSE')
+  }
+
+  return { items: data.items, pagination: data.pagination }
 }
 
 export async function createBooking(request: CreateBookingRequest): Promise<CreatedBooking> {

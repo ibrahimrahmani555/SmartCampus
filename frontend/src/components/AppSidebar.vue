@@ -1,6 +1,12 @@
 <template>
-  <aside class="sidebar" :class="{ 'sidebar--open': menuOpen }" aria-label="Navigation principale">
-    <RouterLink class="sidebar__brand" to="/" aria-label="SmartCampus, accueil">
+  <aside
+    class="sidebar"
+    :class="{ 'sidebar--open': menuOpen }"
+    :lang="locale"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+    :aria-label="text.navigation"
+  >
+    <RouterLink class="sidebar__brand" to="/" :aria-label="text.home">
       <img src="../assets/images/logo.png" alt="" />
       <span>SmartCampus</span>
     </RouterLink>
@@ -10,7 +16,7 @@
       type="button"
       :aria-expanded="menuOpen"
       aria-controls="sidebar-menu"
-      aria-label="Ouvrir le menu"
+      :aria-label="text.openMenu"
       @click="menuOpen = !menuOpen"
     >
       <span></span>
@@ -22,26 +28,63 @@
     <nav class="sidebar__nav">
       <RouterLink class="sidebar__link" to="/dashboard">
         <span aria-hidden="true">⌂</span>
-        Tableau de bord
+        {{ text.dashboard }}
       </RouterLink>
       <RouterLink class="sidebar__link" to="/rooms">
         <span aria-hidden="true">□</span>
-        Salles
+        {{ text.rooms }}
+      </RouterLink>
+      <RouterLink class="sidebar__link" to="/bookings/me">
+        <span aria-hidden="true">▤</span>
+        {{ text.bookings }}
       </RouterLink>
     </nav>
 
     <button class="sidebar__logout" type="button" @click="signOut">
-      Déconnexion
+      {{ text.logout }}
     </button>
     </div>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout } from '../services/auth'
 
+type SidebarLocale = 'fr' | 'ar' | 'en'
+const props = withDefaults(defineProps<{ locale?: SidebarLocale }>(), { locale: 'fr' })
+const labels = {
+  fr: {
+    navigation: 'Navigation principale',
+    home: 'SmartCampus, accueil',
+    openMenu: 'Ouvrir le menu',
+    dashboard: 'Tableau de bord',
+    rooms: 'Salles',
+    bookings: 'Mes demandes et mes réservations',
+    logout: 'Déconnexion',
+  },
+  ar: {
+    navigation: 'التنقل الرئيسي',
+    home: 'سمارت كامبس، الرئيسية',
+    openMenu: 'فتح القائمة',
+    dashboard: 'لوحة التحكم',
+    rooms: 'القاعات',
+    bookings: 'طلباتي وحجوزاتي',
+    logout: 'تسجيل الخروج',
+  },
+  en: {
+    navigation: 'Main navigation',
+    home: 'SmartCampus, home',
+    openMenu: 'Open menu',
+    dashboard: 'Dashboard',
+    rooms: 'Rooms',
+    bookings: 'My requests and bookings',
+    logout: 'Sign out',
+  },
+} satisfies Record<SidebarLocale, Record<string, string>>
+const locale = computed(() => props.locale)
+const text = computed(() => labels[locale.value])
 const router = useRouter()
 const menuOpen = ref(false)
 
@@ -216,7 +259,7 @@ async function signOut() {
   }
 
   .sidebar__nav {
-    grid-template-columns: repeat(2, minmax(90px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
 
