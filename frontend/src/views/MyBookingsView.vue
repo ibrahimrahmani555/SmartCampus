@@ -1,35 +1,25 @@
 <template>
-  <main class="my-bookings-page" :lang="locale" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
-    <AppSidebar :locale="locale" />
+  <main class="my-bookings-page">
+    <AppSidebar />
     <section class="bookings-content" aria-labelledby="bookings-title">
       <header class="bookings-header">
-        <div>
-          <p class="eyebrow">{{ text.eyebrow }}</p>
-          <h1 id="bookings-title">{{ text.title }}</h1>
-          <p class="subtitle">{{ text.subtitle }}</p>
-        </div>
-        <label class="language-picker">
-          <span>{{ text.language }}</span>
-          <select v-model="locale" :aria-label="text.language">
-            <option value="fr">Français</option>
-            <option value="ar">العربية</option>
-            <option value="en">English</option>
-          </select>
-        </label>
+        <p class="eyebrow">Espace personnel</p>
+        <h1 id="bookings-title">Mes demandes et mes réservations</h1>
+        <p class="subtitle">Retrouvez le statut et les détails de vos demandes.</p>
       </header>
 
-      <p v-if="loading" class="state-message" role="status">{{ text.loading }}</p>
+      <p v-if="loading" class="state-message" role="status">Chargement de vos réservations…</p>
 
       <div v-else-if="errorMessage" class="state-message state-message--error" role="alert">
-        <p>{{ text.error }}</p>
+        <p>Vos réservations ne peuvent pas être chargées pour le moment.</p>
         <button class="secondary-button" type="button" @click="loadPage(page)">
-          {{ text.retry }}
+          Réessayer
         </button>
       </div>
 
       <div v-else-if="bookings.length === 0" class="state-message empty-state">
-        <p>{{ text.empty }}</p>
-        <RouterLink class="primary-button" to="/bookings/new">{{ text.makeRequest }}</RouterLink>
+        <p>Vous n’avez pas encore de demande ou de réservation.</p>
+        <RouterLink class="primary-button" to="/bookings/new">Faire une demande</RouterLink>
       </div>
 
       <template v-else>
@@ -37,11 +27,11 @@
           <table class="bookings-table">
             <thead>
               <tr>
-                <th scope="col">{{ text.room }}</th>
-                <th scope="col">{{ text.date }}</th>
-                <th scope="col">{{ text.slot }}</th>
-                <th scope="col">{{ text.status }}</th>
-                <th scope="col">{{ text.reason }}</th>
+                <th scope="col">Salle</th>
+                <th scope="col">Date</th>
+                <th scope="col">Créneau</th>
+                <th scope="col">Statut</th>
+                <th scope="col">Motif de refus</th>
               </tr>
             </thead>
             <tbody>
@@ -54,14 +44,14 @@
                 <td>{{ formatTime(booking.debut) }} – {{ formatTime(booking.fin) }}</td>
                 <td>
                   <span class="status-badge" :class="`status-badge--${booking.statut.toLowerCase()}`">
-                    {{ statusLabel(booking.statut) }}
+                    {{ statusLabels[booking.statut] }}
                   </span>
                 </td>
                 <td>
                   <span v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
                     {{ booking.motifRefus }}
                   </span>
-                  <span v-else class="muted">{{ text.noReason }}</span>
+                  <span v-else class="muted">—</span>
                 </td>
               </tr>
             </tbody>
@@ -76,42 +66,42 @@
                 <p class="building">{{ booking.building }}</p>
               </div>
               <span class="status-badge" :class="`status-badge--${booking.statut.toLowerCase()}`">
-                {{ statusLabel(booking.statut) }}
+                {{ statusLabels[booking.statut] }}
               </span>
             </div>
             <dl class="booking-details">
               <div>
-                <dt>{{ text.date }}</dt>
+                <dt>Date</dt>
                 <dd>{{ formatDate(booking.debut) }}</dd>
               </div>
               <div>
-                <dt>{{ text.slot }}</dt>
+                <dt>Créneau</dt>
                 <dd>{{ formatTime(booking.debut) }} – {{ formatTime(booking.fin) }}</dd>
               </div>
             </dl>
             <p v-if="booking.statut === 'REFUSEE' && booking.motifRefus" class="refusal-reason">
-              <strong>{{ text.refusalReason }}:</strong> {{ booking.motifRefus }}
+              <strong>Motif de l’administrateur :</strong> {{ booking.motifRefus }}
             </p>
           </article>
         </div>
 
-        <nav class="pagination" :aria-label="text.pagination">
+        <nav class="pagination" aria-label="Pagination des réservations">
           <button
             class="secondary-button"
             type="button"
             :disabled="loading || page <= 1"
             @click="loadPage(page - 1)"
           >
-            {{ text.previous }}
+            Précédent
           </button>
-          <span>{{ text.page }} {{ page }} {{ text.of }} {{ pagination.totalPages }}</span>
+          <span>Page {{ page }} sur {{ pagination.totalPages }}</span>
           <button
             class="secondary-button"
             type="button"
             :disabled="loading || page >= pagination.totalPages"
             @click="loadPage(page + 1)"
           >
-            {{ text.next }}
+            Suivant
           </button>
         </nav>
       </template>
@@ -120,104 +110,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
 import { getMyBookings, type BookingStatus, type MyBooking } from '../services/bookings'
 
-type Locale = 'fr' | 'ar' | 'en'
-
-const translations = {
-  fr: {
-    eyebrow: 'Espace personnel',
-    title: 'Mes demandes et mes réservations',
-    subtitle: 'Retrouvez le statut et les détails de vos demandes.',
-    language: 'Langue',
-    loading: 'Chargement de vos réservations…',
-    error: 'Vos réservations ne peuvent pas être chargées pour le moment.',
-    retry: 'Réessayer',
-    empty: 'Vous n’avez pas encore de demande ou de réservation.',
-    makeRequest: 'Faire une demande',
-    room: 'Salle',
-    date: 'Date',
-    slot: 'Créneau',
-    status: 'Statut',
-    reason: 'Motif de refus',
-    refusalReason: 'Motif de l’administrateur',
-    noReason: '—',
-    pagination: 'Pagination des réservations',
-    previous: 'Précédent',
-    next: 'Suivant',
-    page: 'Page',
-    of: 'sur',
-    statuses: {
-      EN_ATTENTE: 'En attente',
-      APPROUVEE: 'Approuvée',
-      REFUSEE: 'Refusée',
-      ANNULEE: 'Annulée',
-    },
-  },
-  ar: {
-    eyebrow: 'مساحتي الشخصية',
-    title: 'طلباتي وحجوزاتي',
-    subtitle: 'اطّلع على حالة طلباتك وتفاصيلها.',
-    language: 'اللغة',
-    loading: 'جارٍ تحميل الحجوزات…',
-    error: 'تعذر تحميل حجوزاتك حالياً.',
-    retry: 'إعادة المحاولة',
-    empty: 'ليس لديك طلبات أو حجوزات بعد.',
-    makeRequest: 'تقديم طلب',
-    room: 'القاعة',
-    date: 'التاريخ',
-    slot: 'الموعد',
-    status: 'الحالة',
-    reason: 'سبب الرفض',
-    refusalReason: 'سبب رفض المسؤول',
-    noReason: '—',
-    pagination: 'صفحات الحجوزات',
-    previous: 'السابق',
-    next: 'التالي',
-    page: 'صفحة',
-    of: 'من',
-    statuses: {
-      EN_ATTENTE: 'قيد الانتظار',
-      APPROUVEE: 'تمت الموافقة',
-      REFUSEE: 'مرفوض',
-      ANNULEE: 'ملغى',
-    },
-  },
-  en: {
-    eyebrow: 'Personal space',
-    title: 'My requests and bookings',
-    subtitle: 'Review the status and details of your requests.',
-    language: 'Language',
-    loading: 'Loading your bookings…',
-    error: 'Your bookings cannot be loaded right now.',
-    retry: 'Try again',
-    empty: 'You do not have any requests or bookings yet.',
-    makeRequest: 'Make a request',
-    room: 'Room',
-    date: 'Date',
-    slot: 'Time slot',
-    status: 'Status',
-    reason: 'Refusal reason',
-    refusalReason: 'Administrator reason',
-    noReason: '—',
-    pagination: 'Bookings pagination',
-    previous: 'Previous',
-    next: 'Next',
-    page: 'Page',
-    of: 'of',
-    statuses: {
-      EN_ATTENTE: 'Pending',
-      APPROUVEE: 'Approved',
-      REFUSEE: 'Refused',
-      ANNULEE: 'Cancelled',
-    },
-  },
-} as const
-
-const locale = ref<Locale>('fr')
-const text = computed(() => translations[locale.value])
+const statusLabels: Record<BookingStatus, string> = {
+  EN_ATTENTE: 'En attente',
+  APPROUVEE: 'Approuvée',
+  REFUSEE: 'Refusée',
+  ANNULEE: 'Annulée',
+}
 const bookings = ref<MyBooking[]>([])
 const loading = ref(true)
 const errorMessage = ref(false)
@@ -225,23 +127,19 @@ const page = ref(1)
 const pagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 0 })
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar' : locale.value === 'en' ? 'en-GB' : 'fr-FR', {
+  return new Intl.DateTimeFormat('fr-FR', {
     dateStyle: 'medium',
     timeZone: 'Africa/Casablanca',
   }).format(new Date(value))
 }
 
 function formatTime(value: string) {
-  return new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar' : locale.value === 'en' ? 'en-GB' : 'fr-FR', {
+  return new Intl.DateTimeFormat('fr-FR', {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
     timeZone: 'Africa/Casablanca',
   }).format(new Date(value))
-}
-
-function statusLabel(status: BookingStatus) {
-  return text.value.statuses[status]
 }
 
 async function loadPage(nextPage: number) {
@@ -266,11 +164,11 @@ onMounted(() => {
 
 <style scoped>
 .my-bookings-page {
-  --page-bg: #f4f6ec;
-  --surface: #fffdf7;
-  --text: #173b32;
-  --muted: #686b61;
-  --border: #dedecf;
+  --page-bg: var(--cream, #f4f3ee);
+  --booking-surface: #fffdf7;
+  --booking-text: var(--green, #173b32);
+  --booking-muted: var(--text-muted, #686b61);
+  --booking-border: #dedecf;
   --pending: #9a5c00;
   --pending-bg: #fff0c2;
   --approved: #216b2c;
@@ -282,65 +180,48 @@ onMounted(() => {
   display: flex;
   min-height: 100vh;
   background: var(--page-bg);
-  color: var(--text);
+  color: var(--booking-text);
 }
 
 .bookings-content {
-  width: min(1200px, calc(100% - 48px));
+  width: min(1120px, calc(100% - 40px));
   min-width: 0;
   margin: 0 auto;
-  padding: 48px 0 64px;
+  padding: 48px 0 72px;
 }
 
 .bookings-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 30px;
+  margin-bottom: 34px;
 }
 
 .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 8px;
-  color: #ad8b3a;
-  font-size: 0.75rem;
+  color: var(--gold, #ad8b3a);
+  font-size: 0.625rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
 }
 
 h1 {
-  margin-bottom: 12px;
-  font-size: clamp(2rem, 5vw, 3.5rem);
+  margin: 0;
+  font-size: clamp(2.2rem, 6vw, 4.5rem);
+  line-height: 0.98;
 }
 
 .subtitle {
-  color: var(--muted);
-}
-
-.language-picker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.language-picker select {
-  min-height: 42px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
+  margin: 18px 0 0;
+  color: var(--booking-muted);
 }
 
 .bookings-table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--booking-border);
   border-radius: 16px;
-  background: var(--surface);
+  background: var(--booking-surface);
 }
 
 .bookings-table {
@@ -352,12 +233,12 @@ h1 {
 .bookings-table th,
 .bookings-table td {
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--booking-border);
   vertical-align: top;
 }
 
 .bookings-table th {
-  color: var(--muted);
+  color: var(--booking-muted);
   font-size: 0.82rem;
   font-weight: 700;
 }
@@ -369,7 +250,7 @@ h1 {
 .building,
 .muted {
   display: block;
-  color: var(--muted);
+  color: var(--booking-muted);
   font-size: 0.85rem;
 }
 
@@ -415,9 +296,9 @@ h1 {
 .booking-card,
 .state-message {
   padding: 20px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--booking-border);
   border-radius: 16px;
-  background: var(--surface);
+  background: var(--booking-surface);
 }
 
 .booking-card__heading {
@@ -440,7 +321,7 @@ h1 {
 }
 
 .booking-details dt {
-  color: var(--muted);
+  color: var(--booking-muted);
   font-size: 0.82rem;
 }
 
@@ -480,10 +361,10 @@ h1 {
   justify-content: center;
   min-height: 42px;
   padding: 9px 14px;
-  border: 1px solid var(--text);
+  border: 1px solid var(--booking-text);
   border-radius: 9px;
-  background: var(--text);
-  color: var(--surface);
+  background: var(--booking-text);
+  color: var(--booking-surface);
   cursor: pointer;
   font: inherit;
   font-weight: 700;
@@ -492,7 +373,7 @@ h1 {
 
 .secondary-button {
   background: transparent;
-  color: var(--text);
+  color: var(--booking-text);
 }
 
 .secondary-button:disabled {
@@ -508,17 +389,13 @@ h1 {
   margin-top: 24px;
 }
 
-[dir='rtl'] .bookings-table {
-  direction: rtl;
-}
-
 @media (prefers-color-scheme: dark) {
   .my-bookings-page {
     --page-bg: #121b17;
-    --surface: #1c2923;
-    --text: #edf2e8;
-    --muted: #c0c9bd;
-    --border: #405248;
+    --booking-surface: #1c2923;
+    --booking-text: #edf2e8;
+    --booking-muted: #c0c9bd;
+    --booking-border: #405248;
     --pending: #ffd879;
     --pending-bg: #594319;
     --approved: #a6e2b4;
@@ -556,12 +433,7 @@ h1 {
   }
 
   .bookings-header {
-    flex-direction: column-reverse;
-    margin-bottom: 22px;
-  }
-
-  .language-picker {
-    align-self: flex-end;
+    margin-bottom: 24px;
   }
 }
 

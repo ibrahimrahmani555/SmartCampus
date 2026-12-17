@@ -126,13 +126,12 @@ describe('MyBookingsView', () => {
     expect(wrapper.text()).toContain('Salle Atlas')
   })
 
-  it('sets Arabic RTL language and labels', async () => {
+  it('keeps the page in French without a language selector', async () => {
     const wrapper = mountPage()
     await flushPromises()
-    await wrapper.get('.language-picker select').setValue('ar')
 
-    expect(wrapper.get('main').attributes('lang')).toBe('ar')
-    expect(wrapper.get('main').attributes('dir')).toBe('rtl')
-    expect(wrapper.text()).toContain('طلباتي وحجوزاتي')
+    expect(wrapper.text()).toContain('Mes demandes et mes réservations')
+    expect(wrapper.find('.language-picker').exists()).toBe(false)
+    expect(wrapper.get('main').attributes('dir')).toBeUndefined()
   })
 })
