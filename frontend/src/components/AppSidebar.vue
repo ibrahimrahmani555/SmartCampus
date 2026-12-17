@@ -1,10 +1,24 @@
 <template>
-  <aside class="sidebar" aria-label="Navigation principale">
+  <aside class="sidebar" :class="{ 'sidebar--open': menuOpen }" aria-label="Navigation principale">
     <RouterLink class="sidebar__brand" to="/" aria-label="SmartCampus, accueil">
       <img src="../assets/images/logo.png" alt="" />
       <span>SmartCampus</span>
     </RouterLink>
 
+    <button
+      class="sidebar__menu-toggle"
+      type="button"
+      :aria-expanded="menuOpen"
+      aria-controls="sidebar-menu"
+      aria-label="Ouvrir le menu"
+      @click="menuOpen = !menuOpen"
+    >
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+
+    <div id="sidebar-menu" class="sidebar__menu">
     <nav class="sidebar__nav">
       <RouterLink class="sidebar__link" to="/dashboard">
         <span aria-hidden="true">⌂</span>
@@ -19,14 +33,17 @@
     <button class="sidebar__logout" type="button" @click="signOut">
       Déconnexion
     </button>
+    </div>
   </aside>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout } from '../services/auth'
 
 const router = useRouter()
+const menuOpen = ref(false)
 
 async function signOut() {
   try {
@@ -57,6 +74,7 @@ async function signOut() {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   padding: 0 10px 32px;
   color: inherit;
   font-family: var(--font-display, inherit);
@@ -65,9 +83,33 @@ async function signOut() {
 }
 
 .sidebar__brand img {
+  flex-shrink: 0;
   width: 38px;
   height: 38px;
   object-fit: contain;
+}
+
+.sidebar__menu-toggle {
+  display: none;
+  justify-self: end;
+  width: 44px;
+  height: 40px;
+  padding: 8px;
+  border: 1px solid var(--yellow, #d9b84f);
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sidebar__menu-toggle span {
+  display: block;
+  height: 2px;
+  margin: 4px 0;
+  background: var(--yellow, #d9b84f);
+}
+
+.sidebar__menu {
+  display: contents;
 }
 
 .sidebar__nav {
@@ -119,26 +161,97 @@ async function signOut() {
   color: var(--green, #173b32);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1024px) and (min-width: 761px) {
+  .sidebar {
+    width: 200px;
+    padding: 22px 12px;
+  }
+
+  .sidebar__brand {
+    padding: 0 6px 24px;
+    font-size: 0.95rem;
+  }
+
+  .sidebar__link,
+  .sidebar__logout {
+    padding: 11px 10px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 1024px) {
   .sidebar {
     position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     width: 100%;
     height: auto;
     max-height: none;
     padding: 14px;
   }
 
+  .sidebar__menu-toggle {
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .sidebar__menu {
+    display: none;
+    grid-column: 1 / -1;
+    flex-basis: 100%;
+    padding-top: 14px;
+  }
+
+  .sidebar--open .sidebar__menu {
+    display: block;
+  }
+
   .sidebar__brand {
-    padding: 0 6px 12px;
+    padding: 0 6px;
+    margin-right: auto;
+    justify-content: flex-start;
   }
 
   .sidebar__nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(90px, 1fr));
+    gap: 6px;
+  }
+
+  .sidebar__link {
+    justify-content: center;
+    padding: 10px 8px;
+    font-size: 0.82rem;
   }
 
   .sidebar__logout {
+    width: 100%;
     margin-top: 10px;
+    white-space: nowrap;
     text-align: center;
+  }
+}
+
+@media (max-width: 600px) {
+  .sidebar {
+    padding: 12px 10px;
+  }
+
+  .sidebar__brand {
+    padding-inline: 2px;
+    font-size: 0.95rem;
+  }
+
+  .sidebar__brand img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .sidebar__link {
+    gap: 6px;
+    font-size: 0.76rem;
   }
 }
 </style>
