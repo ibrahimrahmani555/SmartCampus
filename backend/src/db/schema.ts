@@ -93,6 +93,23 @@ export const rooms = pgTable(
   ],
 )
 
+export const roomClosures = pgTable(
+  'room_closures',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    debut: timestamp('debut', { withTimezone: true }).notNull(),
+    fin: timestamp('fin', { withTimezone: true }).notNull(),
+    motif: text('motif'),
+  },
+  (table) => [
+    check('room_closures_fin_after_debut_check', sql`${table.fin} > ${table.debut}`),
+    index('room_closures_room_period_idx').on(table.roomId, table.debut, table.fin),
+  ],
+)
+
 export const bookings = pgTable(
   'bookings',
   {
@@ -156,6 +173,11 @@ export const usersRelations = relations(users, ({ many }) => ({
 export const roomsRelations = relations(rooms, ({ many }) => ({
   bookings: many(bookings, { relationName: 'bookingRoom' }),
   proposedBookings: many(bookings, { relationName: 'proposedBookingRoom' }),
+  closures: many(roomClosures),
+}))
+
+export const roomClosuresRelations = relations(roomClosures, ({ one }) => ({
+  room: one(rooms, { fields: [roomClosures.roomId], references: [rooms.id] }),
 }))
 
 export const bookingsRelations = relations(bookings, ({ one }) => ({

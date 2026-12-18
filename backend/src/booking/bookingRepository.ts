@@ -1,10 +1,21 @@
+import { randomUUID } from 'node:crypto'
 import { and, asc, count, desc, eq, gt, inArray, lt, ne } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db/index.js'
-import { bookings, rooms } from '../db/schema.js'
+import { bookings, roomClosures, rooms } from '../db/schema.js'
 
 export type NewBooking = typeof bookings.$inferInsert
 export type BookingEdit = Pick<NewBooking, 'roomId' | 'debut' | 'fin' | 'motif'>
+export type NewBookingOccurrence = Pick<NewBooking, 'userId' | 'roomId' | 'debut' | 'fin' | 'motif'>
+
+export class BookingSeriesConflictError extends Error {
+  constructor(
+    readonly conflicts: Array<{ debut: Date; fin: Date; reason: 'BOOKING_CONFLICT' | 'ROOM_CLOSED' | 'BOOKING_CONFLICT_AND_ROOM_CLOSED' }>,
+  ) {
+    super('Une ou plusieurs occurrences sont en conflit ou concernent une salle fermée.')
+    this.name = 'BookingSeriesConflictError'
+  }
+}
 
 export class BookingConflictError extends Error {
   constructor() {
@@ -102,6 +113,66 @@ export async function createPendingBooking(booking: Omit<NewBooking, 'statut'>) 
       .returning()
 
     return createdBooking
+  })
+}
+
+export async function createWeeklyBookingSeries(occurrences: NewBookingOccurrence[]) {
+  if (occurrences.length === 0) throw new Error('Une série doit contenir au moins une occurrence.')
+
+  return db.transaction(async (tx) => {
+    const roomId = occurrences[0].roomId
+    const [room] = await tx
+      .select({ id: rooms.id, isActive: rooms.isActive })
+      .from(rooms)
+      .where(eq(rooms.id, roomId))
+      .for('update')
+      .limit(1)
+
+    if (!room?.isActive || occurrences.some((occurrence) => occurrence.roomId !== roomId)) {
+      throw new BookingRoomUnavailableError()
+    }
+
+    const conflicts: BookingSeriesConflictError['conflicts'] = []
+    for (const occurrence of occurrences) {
+      const [bookingConflict] = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(conflictCondition(roomId, occurrence.debut, occurrence.fin))
+        .limit(1)
+      const [closureConflict] = await tx
+        .select({ id: roomClosures.id })
+        .from(roomClosures)
+        .where(and(
+          eq(roomClosures.roomId, roomId),
+          lt(roomClosures.debut, occurrence.fin),
+          gt(roomClosures.fin, occurrence.debut),
+        ))
+        .limit(1)
+
+      if (bookingConflict || closureConflict) {
+        conflicts.push({
+          debut: occurrence.debut,
+          fin: occurrence.fin,
+          reason: bookingConflict && closureConflict
+            ? 'BOOKING_CONFLICT_AND_ROOM_CLOSED'
+            : bookingConflict
+              ? 'BOOKING_CONFLICT'
+              : 'ROOM_CLOSED',
+        })
+      }
+    }
+
+    if (conflicts.length > 0) throw new BookingSeriesConflictError(conflicts)
+
+    const serieId = randomUUID()
+    return tx
+      .insert(bookings)
+      .values(occurrences.map((occurrence) => ({
+        ...occurrence,
+        serieId,
+        statut: 'EN_ATTENTE' as const,
+      })))
+      .returning()
   })
 }
 

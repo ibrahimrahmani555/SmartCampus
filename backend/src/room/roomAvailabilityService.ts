@@ -1,7 +1,7 @@
 import * as roomRepository from './roomRepository.js'
 import {
-  emptyClosureReader,
   bookingOccupancyReader,
+  roomClosureReader,
   type ClosureReader,
   type OccupancyReader,
 } from './availabilityReaders.js'
@@ -58,7 +58,7 @@ function overlaps(from: Date, to: Date, otherFrom: Date, otherTo: Date) {
 
 export function createRoomAvailabilityService({
   occupancyReader = bookingOccupancyReader,
-  closureReader = emptyClosureReader,
+  closureReader = roomClosureReader,
   roomReader = roomRepository,
 }: RoomAvailabilityDependencies = {}) {
   return {

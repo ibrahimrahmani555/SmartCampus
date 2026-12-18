@@ -1,4 +1,5 @@
 import * as bookingRepository from '../booking/bookingRepository.js'
+import * as roomClosureRepository from './roomClosureRepository.js'
 
 export interface ApprovedReservation {
   roomId: string
@@ -26,9 +27,8 @@ export const bookingOccupancyReader: OccupancyReader = {
   },
 }
 
-export const emptyClosureReader: ClosureReader = {
-  // TODO(SC-45): replace with the room closure reader when closures exist.
-  async findClosuresOverlapping() {
-    return []
+export const roomClosureReader: ClosureReader = {
+  async findClosuresOverlapping(roomIds, from, to) {
+    return roomClosureRepository.findClosuresOverlapping(roomIds, from, to)
   },
 }
