@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   findWithUser: vi.fn(),
@@ -176,6 +176,8 @@ describe('PATCH /api/bookings/:id', () => {
   const bookingId = '00000000-0000-4000-8000-000000000301'
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-17T19:00:00.000Z'))
     mocks.findWithUser.mockReset().mockResolvedValue({
       session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
       user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
@@ -189,6 +191,10 @@ describe('PATCH /api/bookings/:id', () => {
       statut: 'EN_ATTENTE',
       proposedDebut: null,
     })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   function updateRequest(body: unknown, id = bookingId, authenticated = true) {
@@ -552,6 +558,8 @@ describe('booking series routes', () => {
 
 describe('POST /api/bookings', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-17T19:00:00.000Z'))
     mocks.findWithUser.mockReset().mockResolvedValue({
       session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
       user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
@@ -564,6 +572,10 @@ describe('POST /api/bookings', () => {
     mocks.updateBooking.mockReset()
     mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'ANNULEE' })
     mocks.findPageByUserId.mockReset().mockResolvedValue({ items: [], total: 0 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('returns only the current session user bookings with pagination', async () => {
@@ -656,6 +668,9 @@ describe('POST /api/bookings', () => {
 
     const reversed = await request({ ...validBody(), start: '11:00', end: '10:00' })
     expect(reversed.status).toBe(422)
+
+    const equal = await request({ ...validBody(), start: '10:00', end: '10:00' })
+    expect(equal.status).toBe(422)
 
     const tooLong = await request({ ...validBody(), start: '10:00', end: '14:01' })
     expect(tooLong.status).toBe(422)

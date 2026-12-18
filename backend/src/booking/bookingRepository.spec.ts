@@ -16,6 +16,8 @@ describe('bookingRepository', () => {
   let otherRoomId: string
 
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-17T19:00:00.000Z'))
     const [user] = await db
       .insert(users)
       .values({ email: `${randomUUID()}@smartcampus.test`, passwordHash: 'test-hash' })
@@ -48,6 +50,10 @@ describe('bookingRepository', () => {
     await db.delete(rooms).where(eq(rooms.id, roomId))
     await db.delete(users).where(eq(users.id, otherUserId))
     await db.delete(users).where(eq(users.id, userId))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   async function createBooking(overrides: Partial<NewBooking> = {}) {
@@ -334,6 +340,31 @@ describe('bookingRepository', () => {
     expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut: 'ANNULEE' })
   })
 
+  it('cancels one series occurrence without changing its siblings', async () => {
+    const serieId = randomUUID()
+    const firstStart = new Date(Date.now() + 60 * 60 * 1000)
+    const first = await createBooking({
+      serieId,
+      debut: firstStart,
+      fin: new Date(firstStart.getTime() + 60 * 60 * 1000),
+    })
+    const siblingStart = new Date(firstStart.getTime() + 7 * 24 * 60 * 60 * 1000)
+    const sibling = await createBooking({
+      serieId,
+      debut: siblingStart,
+      fin: new Date(siblingStart.getTime() + 60 * 60 * 1000),
+    })
+
+    await bookingRepository.cancelBooking(first.id, userId)
+
+    expect(await bookingRepository.findById(first.id)).toMatchObject({ statut: 'ANNULEE' })
+    expect(await bookingRepository.findById(sibling.id)).toMatchObject({
+      statut: 'EN_ATTENTE',
+      serieId,
+      debut: siblingStart,
+    })
+  })
+
   it('updates a pending booking directly and keeps it pending', async () => {
     const originalStart = new Date(Date.now() + 60 * 60 * 1000)
     const originalEnd = new Date(originalStart.getTime() + 60 * 60 * 1000)
@@ -386,6 +417,8 @@ describe('bookingRepository', () => {
       proposedFin: proposedEnd,
       proposedMotif: 'Nouveau motif',
     })
+    expect(await bookingRepository.hasConflict(roomId, originalStart, originalEnd)).toBe(true)
+    expect(await bookingRepository.hasConflict(otherRoomId, proposedStart, proposedEnd)).toBe(false)
   })
 
   it('excludes the approved booking itself when checking its proposed slot', async () => {
@@ -501,26 +534,19 @@ describe('bookingRepository', () => {
     { name: 'after the booking ends', startOffset: -3_600_000, endOffset: -60_000, allowed: false },
   ])('cancellation boundary: $name', async ({ startOffset, endOffset, allowed }) => {
     const serverNow = new Date('2026-12-17T19:00:00.000Z')
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(serverNow)
+    const booking = await createBooking({
+      debut: new Date(serverNow.getTime() + startOffset),
+      fin: new Date(serverNow.getTime() + endOffset),
+    })
 
-    try {
-      const booking = await createBooking({
-        debut: new Date(serverNow.getTime() + startOffset),
-        fin: new Date(serverNow.getTime() + endOffset),
+    if (allowed) {
+      await expect(bookingRepository.cancelBooking(booking.id, userId)).resolves.toMatchObject({
+        statut: 'ANNULEE',
       })
-
-      if (allowed) {
-        await expect(bookingRepository.cancelBooking(booking.id, userId)).resolves.toMatchObject({
-          statut: 'ANNULEE',
-        })
-      } else {
-        await expect(bookingRepository.cancelBooking(booking.id, userId))
-          .rejects.toBeInstanceOf(bookingRepository.BookingAlreadyStartedError)
-        expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut: 'EN_ATTENTE' })
-      }
-    } finally {
-      vi.useRealTimers()
+    } else {
+      await expect(bookingRepository.cancelBooking(booking.id, userId))
+        .rejects.toBeInstanceOf(bookingRepository.BookingAlreadyStartedError)
+      expect(await bookingRepository.findById(booking.id)).toMatchObject({ statut: 'EN_ATTENTE' })
     }
   })
 
