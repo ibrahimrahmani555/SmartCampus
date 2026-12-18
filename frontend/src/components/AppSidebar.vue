@@ -32,6 +32,10 @@
         <span aria-hidden="true">▤</span>
         Mes demandes et mes réservations
       </RouterLink>
+      <RouterLink v-if="auth.can('bookings:series')" class="sidebar__link" to="/bookings/series/new">
+        <span aria-hidden="true">↻</span>
+        Réservation hebdomadaire
+      </RouterLink>
     </nav>
 
     <button class="sidebar__logout" type="button" @click="signOut">
@@ -44,9 +48,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuth } from '../composables/useAuth'
 import { logout } from '../services/auth'
 
 const router = useRouter()
+const auth = useAuth()
 const menuOpen = ref(false)
 
 async function signOut() {

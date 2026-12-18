@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   findWithUser: vi.fn(),
@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   createWeeklyBookingSeries: vi.fn(),
   updateBooking: vi.fn(),
   cancelBooking: vi.fn(),
+  cancelBookingSeries: vi.fn(),
   findPageByUserId: vi.fn(),
   BookingConflictError: class BookingConflictError extends Error {},
   BookingRoomUnavailableError: class BookingRoomUnavailableError extends Error {},
@@ -26,15 +27,9 @@ const mocks = vi.hoisted(() => ({
       this.conflicts = conflicts
     }
   },
-  BookingSeriesConflictError: class BookingSeriesConflictError extends Error {
-    conflicts: Array<{ debut: Date; fin: Date; reason: string }>
-    constructor(conflicts: Array<{ debut: Date; fin: Date; reason: string }>) {
-      super('Series conflict')
-      this.conflicts = conflicts
-    }
-  },
+  BookingSeriesNotFoundError: class BookingSeriesNotFoundError extends Error {},
   previewWeeklySeries: vi.fn(),
-  prepareWeeklySeries: vi.fn(),
+  selectWeeklyOccurrences: vi.fn(),
   WeeklySeriesInputError: class WeeklySeriesInputError extends Error {
     field: string
     code: string
@@ -69,12 +64,14 @@ vi.mock('./bookingRepository.js', () => ({
   updateBooking: mocks.updateBooking,
   createWeeklyBookingSeries: mocks.createWeeklyBookingSeries,
   BookingSeriesConflictError: mocks.BookingSeriesConflictError,
+  BookingSeriesNotFoundError: mocks.BookingSeriesNotFoundError,
   cancelBooking: mocks.cancelBooking,
+  cancelBookingSeries: mocks.cancelBookingSeries,
   findPageByUserId: mocks.findPageByUserId,
 }))
 vi.mock('./bookingSeriesService.js', () => ({
   previewWeeklySeries: mocks.previewWeeklySeries,
-  prepareWeeklySeries: mocks.prepareWeeklySeries,
+  selectWeeklyOccurrences: mocks.selectWeeklyOccurrences,
   WeeklySeriesInputError: mocks.WeeklySeriesInputError,
 }))
 
@@ -179,6 +176,8 @@ describe('PATCH /api/bookings/:id', () => {
   const bookingId = '00000000-0000-4000-8000-000000000301'
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-17T19:00:00.000Z'))
     mocks.findWithUser.mockReset().mockResolvedValue({
       session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
       user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
@@ -192,6 +191,10 @@ describe('PATCH /api/bookings/:id', () => {
       statut: 'EN_ATTENTE',
       proposedDebut: null,
     })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   function updateRequest(body: unknown, id = bookingId, authenticated = true) {
@@ -313,11 +316,18 @@ function validSeriesBody() {
   }
 }
 
+function validSeriesCreateBody() {
+  return {
+    ...validSeriesBody(),
+    selectedDebuts: ['2027-01-04T10:00:00.000Z'],
+  }
+}
+
 describe('booking series routes', () => {
   beforeEach(() => {
     mocks.findWithUser.mockReset().mockResolvedValue({
       session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
-      user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
+      user: { id: userId, email: 'staff@campus.test', role: 'staff', status: 'active' },
     })
     mocks.extend.mockReset().mockResolvedValue(undefined)
     mocks.remove.mockReset().mockResolvedValue(undefined)
@@ -332,7 +342,8 @@ describe('booking series routes', () => {
         statut: 'EN_ATTENTE',
       },
     ])
-    mocks.prepareWeeklySeries.mockReset().mockReturnValue([
+    mocks.cancelBookingSeries.mockReset().mockResolvedValue({ cancelledCount: 2, startedCount: 1 })
+    mocks.selectWeeklyOccurrences.mockReset().mockReturnValue([
       {
         debut: new Date('2027-01-04T10:00:00.000Z'),
         fin: new Date('2027-01-04T11:00:00.000Z'),
@@ -385,7 +396,7 @@ describe('booking series routes', () => {
 
   it('requires a session for series preview and creation', async () => {
     mocks.findWithUser.mockResolvedValue(undefined)
-    const body = JSON.stringify(validSeriesBody())
+    const body = JSON.stringify(validSeriesCreateBody())
 
     const preview = await app.request('/api/bookings/series/preview', {
       method: 'POST',
@@ -403,11 +414,34 @@ describe('booking series routes', () => {
     expect(mocks.createWeeklyBookingSeries).not.toHaveBeenCalled()
   })
 
+  it.each(['student', 'admin'] as const)('returns 403 for the %s role on staff series endpoints', async (role) => {
+    mocks.findWithUser.mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: userId, email: `${role}@campus.test`, role, status: 'active' },
+    })
+    const body = JSON.stringify(validSeriesCreateBody())
+
+    const preview = await app.request('/api/bookings/series/preview', {
+      method: 'POST',
+      headers: { cookie: 'smartcampus_session=session-1', 'content-type': 'application/json' },
+      body: JSON.stringify(validSeriesBody()),
+    })
+    const create = await app.request('/api/bookings/series', {
+      method: 'POST',
+      headers: { cookie: 'smartcampus_session=session-1', 'content-type': 'application/json' },
+      body,
+    })
+
+    expect(preview.status).toBe(403)
+    expect(create.status).toBe(403)
+    expect(mocks.createWeeklyBookingSeries).not.toHaveBeenCalled()
+  })
+
   it('creates pending occurrences for the session user with their shared serie id', async () => {
     const response = await app.request('/api/bookings/series', {
       method: 'POST',
       headers: { cookie: 'smartcampus_session=session-1', 'content-type': 'application/json' },
-      body: JSON.stringify(validSeriesBody()),
+      body: JSON.stringify(validSeriesCreateBody()),
     })
 
     expect(response.status).toBe(201)
@@ -418,6 +452,10 @@ describe('booking series routes', () => {
     expect(mocks.createWeeklyBookingSeries).toHaveBeenCalledWith([
       expect.objectContaining({ userId, roomId, motif: 'Cours hebdomadaire' }),
     ])
+    expect(mocks.selectWeeklyOccurrences).toHaveBeenCalledWith(
+      expect.objectContaining({ motif: 'Cours hebdomadaire' }),
+      ['2027-01-04T10:00:00.000Z'],
+    )
   })
 
   it('rejects invalid series data and maps preview range errors', async () => {
@@ -440,6 +478,24 @@ describe('booking series routes', () => {
     expect((await tooLong.json()).fieldErrors.dateFin).toBe('SERIES_TOO_LONG')
   })
 
+  it('rejects an empty selection', async () => {
+    mocks.selectWeeklyOccurrences.mockImplementation(() => {
+      throw new mocks.WeeklySeriesInputError(
+        'selectedDebuts',
+        'NO_VALID_OCCURRENCES',
+        'Sélectionnez au moins une occurrence valide.',
+      )
+    })
+    const response = await app.request('/api/bookings/series', {
+      method: 'POST',
+      headers: { cookie: 'smartcampus_session=session-1', 'content-type': 'application/json' },
+      body: JSON.stringify({ ...validSeriesCreateBody(), selectedDebuts: [] }),
+    })
+
+    expect(response.status).toBe(422)
+    expect(mocks.createWeeklyBookingSeries).not.toHaveBeenCalled()
+  })
+
   it('returns conflict details and creates no partial series', async () => {
     mocks.createWeeklyBookingSeries.mockRejectedValue(new mocks.BookingSeriesConflictError([
       {
@@ -452,7 +508,7 @@ describe('booking series routes', () => {
     const response = await app.request('/api/bookings/series', {
       method: 'POST',
       headers: { cookie: 'smartcampus_session=session-1', 'content-type': 'application/json' },
-      body: JSON.stringify(validSeriesBody()),
+      body: JSON.stringify(validSeriesCreateBody()),
     })
 
     expect(response.status).toBe(409)
@@ -461,10 +517,49 @@ describe('booking series routes', () => {
     ])
     expect(mocks.createWeeklyBookingSeries).toHaveBeenCalledOnce()
   })
+
+  it('cancels the owned series and reports started occurrences left untouched', async () => {
+    const serieId = '00000000-0000-4000-8000-000000000399'
+    const response = await app.request(`/api/bookings/series/${serieId}/cancel`, {
+      method: 'PATCH',
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ serieId, cancelledCount: 2, startedCount: 1 })
+    expect(mocks.cancelBookingSeries).toHaveBeenCalledWith(serieId, userId)
+  })
+
+  it('restricts series cancellation to staff and the series author', async () => {
+    const serieId = '00000000-0000-4000-8000-000000000399'
+    mocks.findWithUser.mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
+    })
+    const forbidden = await app.request(`/api/bookings/series/${serieId}/cancel`, {
+      method: 'PATCH',
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+    expect(forbidden.status).toBe(403)
+    expect(mocks.cancelBookingSeries).not.toHaveBeenCalled()
+
+    mocks.findWithUser.mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: userId, email: 'staff@campus.test', role: 'staff', status: 'active' },
+    })
+    mocks.cancelBookingSeries.mockRejectedValue(new mocks.BookingSeriesNotFoundError())
+    const notFound = await app.request(`/api/bookings/series/${serieId}/cancel`, {
+      method: 'PATCH',
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+    expect(notFound.status).toBe(404)
+  })
 })
 
 describe('POST /api/bookings', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-17T19:00:00.000Z'))
     mocks.findWithUser.mockReset().mockResolvedValue({
       session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
       user: { id: userId, email: 'student@campus.test', role: 'student', status: 'active' },
@@ -477,6 +572,10 @@ describe('POST /api/bookings', () => {
     mocks.updateBooking.mockReset()
     mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'ANNULEE' })
     mocks.findPageByUserId.mockReset().mockResolvedValue({ items: [], total: 0 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('returns only the current session user bookings with pagination', async () => {
@@ -569,6 +668,9 @@ describe('POST /api/bookings', () => {
 
     const reversed = await request({ ...validBody(), start: '11:00', end: '10:00' })
     expect(reversed.status).toBe(422)
+
+    const equal = await request({ ...validBody(), start: '10:00', end: '10:00' })
+    expect(equal.status).toBe(422)
 
     const tooLong = await request({ ...validBody(), start: '10:00', end: '14:01' })
     expect(tooLong.status).toBe(422)

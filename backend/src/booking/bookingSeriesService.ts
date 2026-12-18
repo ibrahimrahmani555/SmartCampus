@@ -132,3 +132,25 @@ export function prepareWeeklySeries(input: WeeklySeriesInput, now = new Date()) 
   }
   return occurrences
 }
+
+export function selectWeeklyOccurrences(
+  input: WeeklySeriesInput,
+  selectedDebuts: string[],
+  now = new Date(),
+) {
+  if (selectedDebuts.length === 0) {
+    throw new WeeklySeriesInputError('selectedDebuts', 'NO_VALID_OCCURRENCES', 'Sélectionnez au moins une occurrence valide.')
+  }
+  if (new Set(selectedDebuts).size !== selectedDebuts.length) {
+    throw new WeeklySeriesInputError('selectedDebuts', 'INVALID_SELECTION', 'La sélection contient des occurrences en double.')
+  }
+
+  const occurrences = prepareWeeklySeries(input, now)
+  const occurrenceByDebut = new Map(occurrences.map((occurrence) => [occurrence.debut.toISOString(), occurrence]))
+  const selected = selectedDebuts.map((debut) => occurrenceByDebut.get(debut))
+  if (selected.some((occurrence) => occurrence === undefined)) {
+    throw new WeeklySeriesInputError('selectedDebuts', 'INVALID_SELECTION', 'La sélection contient une occurrence invalide.')
+  }
+
+  return selected.filter((occurrence) => occurrence !== undefined)
+}

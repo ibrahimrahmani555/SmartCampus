@@ -5,11 +5,13 @@ import MyBookingsView from './MyBookingsView.vue'
 const mocks = vi.hoisted(() => ({
   getMyBookings: vi.fn(),
   cancelBooking: vi.fn(),
+  cancelWeeklySeries: vi.fn(),
 }))
 vi.mock('../services/bookings', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/bookings')>()
   return { ...actual, getMyBookings: mocks.getMyBookings, cancelBooking: mocks.cancelBooking }
 })
+vi.mock('../services/bookingSeries', () => ({ cancelWeeklySeries: mocks.cancelWeeklySeries }))
 vi.mock('../components/AppSidebar.vue', () => ({ default: { template: '<aside />' } }))
 
 const bookings = [
@@ -23,6 +25,7 @@ const bookings = [
     motif: 'Révision',
     statut: 'EN_ATTENTE' as const,
     motifRefus: null,
+    serieId: 'series-1',
     proposedRoomId: null,
     proposedRoomName: null,
     proposedBuilding: null,
@@ -41,6 +44,7 @@ const bookings = [
     motif: 'Atelier',
     statut: 'REFUSEE' as const,
     motifRefus: 'Salle indisponible',
+    serieId: null,
     proposedRoomId: null,
     proposedRoomName: null,
     proposedBuilding: null,
@@ -59,6 +63,7 @@ const bookings = [
     motif: 'Cours',
     statut: 'APPROUVEE' as const,
     motifRefus: null,
+    serieId: 'series-1',
     proposedRoomId: 'room-1',
     proposedRoomName: 'Salle Atlas',
     proposedBuilding: 'Bâtiment A',
@@ -77,6 +82,7 @@ const bookings = [
     motif: 'Atelier',
     statut: 'ANNULEE' as const,
     motifRefus: null,
+    serieId: null,
     proposedRoomId: null,
     proposedRoomName: null,
     proposedBuilding: null,
@@ -98,6 +104,11 @@ describe('MyBookingsView', () => {
   beforeEach(() => {
     mocks.getMyBookings.mockReset().mockResolvedValue(pageResult())
     mocks.cancelBooking.mockReset().mockResolvedValue({ id: 'booking-pending', statut: 'ANNULEE' })
+    mocks.cancelWeeklySeries.mockReset().mockResolvedValue({
+      serieId: 'series-1',
+      cancelledCount: 1,
+      startedCount: 1,
+    })
   })
 
   function mountPage() {
@@ -209,6 +220,22 @@ describe('MyBookingsView', () => {
     expect(mocks.cancelBooking).toHaveBeenCalledWith('booking-pending')
     expect(mocks.getMyBookings).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  })
+
+  it('cancels the whole series from its confirmation and refreshes the list', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    await wrapper.get('.series-cancel-button').trigger('click')
+
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Les occurrences futures seront annulées.')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Les créneaux déjà commencés resteront inchangés.')
+    await wrapper.get('.confirm-cancel-button').trigger('click')
+    await flushPromises()
+
+    expect(mocks.cancelWeeklySeries).toHaveBeenCalledWith('series-1')
+    expect(mocks.getMyBookings).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[role="status"]').text()).toContain('1 occurrence(s) annulée(s)')
+    expect(wrapper.get('[role="status"]').text()).toContain('1 déjà commencée(s) préservée(s)')
   })
 
   it('opens the edit form for an editable booking and hides it for an ineligible status', async () => {

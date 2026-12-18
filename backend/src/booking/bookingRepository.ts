@@ -17,6 +17,13 @@ export class BookingSeriesConflictError extends Error {
   }
 }
 
+export class BookingSeriesNotFoundError extends Error {
+  constructor() {
+    super('La série de réservations est introuvable.')
+    this.name = 'BookingSeriesNotFoundError'
+  }
+}
+
 export class BookingConflictError extends Error {
   constructor() {
     super('Une réservation approuvée existe déjà pour cette salle et cette période.')
@@ -173,6 +180,50 @@ export async function createWeeklyBookingSeries(occurrences: NewBookingOccurrenc
         statut: 'EN_ATTENTE' as const,
       })))
       .returning()
+  })
+}
+
+export async function cancelBookingSeries(serieId: string, userId: string, now = new Date()) {
+  return db.transaction(async (tx) => {
+    const seriesBookings = await tx
+      .select()
+      .from(bookings)
+      .where(and(eq(bookings.serieId, serieId), eq(bookings.userId, userId)))
+      .orderBy(asc(bookings.id))
+      .for('update')
+
+    if (seriesBookings.length === 0) throw new BookingSeriesNotFoundError()
+
+    const cancellable = seriesBookings.filter((booking) => (
+      booking.debut > now && (booking.statut === 'EN_ATTENTE' || booking.statut === 'APPROUVEE')
+    ))
+    const startedCount = seriesBookings.filter((booking) => (
+      booking.debut <= now && (booking.statut === 'EN_ATTENTE' || booking.statut === 'APPROUVEE')
+    )).length
+    const ids = cancellable.map((booking) => booking.id)
+
+    if (ids.length > 0) {
+      await tx
+        .select({ id: rooms.id })
+        .from(rooms)
+        .where(inArray(rooms.id, [...new Set(cancellable.map((booking) => booking.roomId))]))
+        .orderBy(asc(rooms.id))
+        .for('update')
+
+      await tx
+        .update(bookings)
+        .set({
+          statut: 'ANNULEE',
+          proposedRoomId: null,
+          proposedDebut: null,
+          proposedFin: null,
+          proposedMotif: null,
+          updatedAt: now,
+        })
+        .where(and(inArray(bookings.id, ids), eq(bookings.userId, userId)))
+    }
+
+    return { cancelledCount: ids.length, startedCount }
   })
 }
 
@@ -380,6 +431,7 @@ export async function findPageByUserId(userId: string, page: number, pageSize: n
       motif: bookings.motif,
       statut: bookings.statut,
       motifRefus: bookings.motifRefus,
+      serieId: bookings.serieId,
       proposedRoomId: bookings.proposedRoomId,
       proposedRoomName: proposedRooms.name,
       proposedBuilding: proposedRooms.building,

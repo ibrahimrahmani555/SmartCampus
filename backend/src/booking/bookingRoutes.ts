@@ -1,12 +1,13 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { requirePermission } from '../auth/permissions.js'
 import { requireSession, type AuthUser } from '../auth/sessionMiddleware.js'
 import { roomAvailabilityService, campusDateTimeToUtc } from '../room/roomAvailabilityService.js'
 import * as roomService from '../room/roomService.js'
 import * as bookingRepository from './bookingRepository.js'
 import {
-  prepareWeeklySeries,
   previewWeeklySeries,
+  selectWeeklyOccurrences,
   WeeklySeriesInputError,
   type WeeklySeriesInput,
 } from './bookingSeriesService.js'
@@ -40,6 +41,9 @@ const weeklySeriesSchema = z.object({
   dateDebut: dateSchema,
   dateFin: dateSchema,
   motif: z.string().trim().min(1, 'REQUIRED'),
+}).strict()
+const createWeeklySeriesSchema = weeklySeriesSchema.extend({
+  selectedDebuts: z.array(z.string().datetime()).max(32),
 }).strict()
 
 function validationErrors(error: z.ZodError) {
@@ -105,7 +109,7 @@ bookingRoutes.get('/me', async (c) => {
   })
 })
 
-bookingRoutes.post('/series/preview', async (c) => {
+bookingRoutes.post('/series/preview', requirePermission('bookings:series'), async (c) => {
   let body: unknown
   try {
     body = await c.req.json()
@@ -142,7 +146,7 @@ bookingRoutes.post('/series/preview', async (c) => {
   }
 })
 
-bookingRoutes.post('/series', async (c) => {
+bookingRoutes.post('/series', requirePermission('bookings:series'), async (c) => {
   let body: unknown
   try {
     body = await c.req.json()
@@ -153,11 +157,18 @@ bookingRoutes.post('/series', async (c) => {
       fieldErrors: {},
     }, 400)
   }
-  const parsed = parseWeeklySeries(body)
-  if (!parsed.success) return c.json(parsed.response, 400)
+  const parsed = createWeeklySeriesSchema.safeParse(body)
+  if (!parsed.success) {
+    return c.json({
+      code: 'INVALID_BOOKING_SERIES',
+      message: 'Vérifiez les informations de la série.',
+      fieldErrors: validationErrors(parsed.error),
+    }, 400)
+  }
+  const { selectedDebuts, ...seriesInput } = parsed.data
 
   try {
-    const occurrences = prepareWeeklySeries(parsed.data)
+    const occurrences = selectWeeklyOccurrences(seriesInput, selectedDebuts)
     const bookings = await bookingRepository.createWeeklyBookingSeries(
       occurrences.map(({ debut, fin }) => ({
         userId: c.get('user').id,
@@ -195,6 +206,27 @@ bookingRoutes.post('/series', async (c) => {
           raison: reason,
         })),
       }, 409)
+    }
+    throw error
+  }
+})
+
+bookingRoutes.patch('/series/:serieId/cancel', requirePermission('bookings:series'), async (c) => {
+  const parsedId = z.uuid().safeParse(c.req.param('serieId'))
+  if (!parsedId.success) {
+    return c.json({ code: 'BOOKING_SERIES_NOT_FOUND', message: 'Série introuvable.' }, 404)
+  }
+
+  try {
+    const result = await bookingRepository.cancelBookingSeries(parsedId.data, c.get('user').id)
+    return c.json({
+      serieId: parsedId.data,
+      cancelledCount: result.cancelledCount,
+      startedCount: result.startedCount,
+    })
+  } catch (error) {
+    if (error instanceof bookingRepository.BookingSeriesNotFoundError) {
+      return c.json({ code: 'BOOKING_SERIES_NOT_FOUND', message: 'Série introuvable.' }, 404)
     }
     throw error
   }

@@ -13,7 +13,8 @@
     "db:seed": "tsx src/db/seed.ts",
     "seed:perf": "tsx src/db/seed.ts --perf",
     "seed:perf:clean": "tsx src/db/seed.ts --clean-perf",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.5",
@@ -29,6 +30,7 @@
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^24.13.0",
     "@types/pg": "^8.15.5",
+    "@vitest/coverage-v8": "^4.1.12",
     "drizzle-kit": "^0.31.5",
     "tsx": "^4.20.6",
     "typescript": "^5.9.2",

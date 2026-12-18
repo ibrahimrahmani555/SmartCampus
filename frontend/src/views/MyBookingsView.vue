@@ -26,6 +26,8 @@
           @submitted="loadPage(page)"
         />
 
+        <p v-if="cancelNotice" class="notice notice--success" role="status">{{ cancelNotice }}</p>
+
         <p v-if="loading" class="state-message" role="status">Chargement de vos réservations…</p>
 
         <div v-else-if="errorMessage" class="state-message state-message--error" role="alert">
@@ -81,6 +83,15 @@
                     <span v-else class="muted">—</span>
                   </td>
                   <td>
+                    <button
+                      v-if="showSeriesCancel(booking)"
+                      class="series-cancel-button"
+                      type="button"
+                      :aria-label="`Annuler toute la série ${booking.serieId}`"
+                      @click="openSeriesCancelDialog(booking)"
+                    >
+                      Annuler la série
+                    </button>
                     <button
                       v-if="canEdit(booking)"
                       class="edit-booking-button"
@@ -147,6 +158,15 @@
                 {{ hasPendingChange(booking) ? 'Modifier la proposition' : 'Modifier' }}
               </button>
               <button
+                v-if="showSeriesCancel(booking)"
+                class="series-cancel-button"
+                type="button"
+                :aria-label="`Annuler toute la série ${booking.serieId}`"
+                @click="openSeriesCancelDialog(booking)"
+              >
+                Annuler la série
+              </button>
+              <button
                 v-if="canCancel(booking)"
                 class="cancel-booking-button"
                 type="button"
@@ -200,8 +220,14 @@
             aria-labelledby="cancel-dialog-title"
             tabindex="-1"
           >
-            <h2 id="cancel-dialog-title">Confirmer l’annulation</h2>
-            <p>Voulez-vous vraiment annuler cette réservation ?</p>
+            <h2 id="cancel-dialog-title">
+              {{ cancelWholeSeries ? 'Confirmer l’annulation de la série' : 'Confirmer l’annulation' }}
+            </h2>
+            <p>
+              {{ cancelWholeSeries
+                ? 'Les occurrences futures seront annulées. Les créneaux déjà commencés resteront inchangés.'
+                : 'Voulez-vous vraiment annuler cette réservation ?' }}
+            </p>
             <p v-if="hasPendingChange(bookingToCancel)" class="cancel-error">
               La réservation d’origine et la modification en attente seront annulées.
             </p>
@@ -230,7 +256,7 @@
                 :disabled="cancelling"
                 @click="confirmCancellation"
               >
-                {{ cancelling ? 'Annulation…' : 'Confirmer l’annulation' }}
+                {{ cancelling ? 'Annulation…' : (cancelWholeSeries ? 'Confirmer l’annulation de la série' : 'Confirmer l’annulation') }}
               </button>
             </div>
           </section>
@@ -244,6 +270,7 @@
 import { onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
 import BookingRequestForm from '../components/BookingRequestForm.vue'
+import { cancelWeeklySeries } from '../services/bookingSeries'
 import {
   BookingRequestError,
   cancelBooking,
@@ -263,6 +290,8 @@ const showBookingForm = ref(false)
 const editingBooking = ref<MyBooking | null>(null)
 const bookingToCancel = ref<MyBooking | null>(null)
 const cancelError = ref('')
+const cancelNotice = ref('')
+const cancelWholeSeries = ref(false)
 const cancelling = ref(false)
 const loading = ref(true)
 const errorMessage = ref(false)
@@ -314,6 +343,25 @@ function finishEditing() {
 function openCancelDialog(booking: MyBooking) {
   if (!canCancel(booking)) return
   bookingToCancel.value = booking
+  cancelWholeSeries.value = false
+  cancelError.value = ''
+}
+
+function showSeriesCancel(booking: MyBooking) {
+  const active = Boolean(
+    booking.serieId
+    && (booking.statut === 'EN_ATTENTE' || booking.statut === 'APPROUVEE'),
+  )
+  return active && bookings.value.findIndex((candidate) => (
+    candidate.serieId === booking.serieId
+    && (candidate.statut === 'EN_ATTENTE' || candidate.statut === 'APPROUVEE')
+  )) === bookings.value.indexOf(booking)
+}
+
+function openSeriesCancelDialog(booking: MyBooking) {
+  if (!showSeriesCancel(booking)) return
+  bookingToCancel.value = booking
+  cancelWholeSeries.value = true
   cancelError.value = ''
 }
 
@@ -330,7 +378,13 @@ async function confirmCancellation() {
   cancelling.value = true
   cancelError.value = ''
   try {
-    await cancelBooking(booking.id)
+    if (cancelWholeSeries.value && booking.serieId) {
+      const result = await cancelWeeklySeries(booking.serieId)
+      cancelNotice.value = `${result.cancelledCount} occurrence(s) annulée(s); ${result.startedCount} déjà commencée(s) préservée(s).`
+    } else {
+      await cancelBooking(booking.id)
+      cancelNotice.value = 'La réservation a été annulée.'
+    }
     bookingToCancel.value = null
     await loadPage(page.value)
   } catch (error) {
@@ -624,6 +678,7 @@ h1 {
 }
 
 .cancel-booking-button,
+.series-cancel-button,
 .confirm-cancel-button,
 .edit-booking-button {
   min-height: 40px;
@@ -645,6 +700,12 @@ h1 {
 
 .cancel-booking-button {
   white-space: nowrap;
+}
+
+.series-cancel-button {
+  border-color: var(--gold, #ad8b3a);
+  color: var(--booking-text);
+  margin-inline-end: 6px;
 }
 
 .cancel-dialog-backdrop {
@@ -702,6 +763,11 @@ h1 {
 
 .cancel-error {
   color: var(--refused);
+}
+
+.notice--success {
+  border-color: #2e8b57;
+  color: #216b2c;
 }
 
 .proposal-summary,
