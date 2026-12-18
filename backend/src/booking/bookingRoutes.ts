@@ -4,6 +4,12 @@ import { requireSession, type AuthUser } from '../auth/sessionMiddleware.js'
 import { roomAvailabilityService, campusDateTimeToUtc } from '../room/roomAvailabilityService.js'
 import * as roomService from '../room/roomService.js'
 import * as bookingRepository from './bookingRepository.js'
+import {
+  prepareWeeklySeries,
+  previewWeeklySeries,
+  WeeklySeriesInputError,
+  type WeeklySeriesInput,
+} from './bookingSeriesService.js'
 
 const dateSchema = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'INVALID_DATE')
@@ -26,6 +32,15 @@ const createBookingSchema = z.object({
   end: timeSchema,
   motif: z.string().trim().min(1, 'REQUIRED'),
 }).strict()
+const weeklySeriesSchema = z.object({
+  roomId: z.uuid('INVALID_ROOM'),
+  dayOfWeek: z.number().int().min(1).max(7),
+  start: timeSchema,
+  end: timeSchema,
+  dateDebut: dateSchema,
+  dateFin: dateSchema,
+  motif: z.string().trim().min(1, 'REQUIRED'),
+}).strict()
 
 function validationErrors(error: z.ZodError) {
   return Object.fromEntries(
@@ -34,6 +49,31 @@ function validationErrors(error: z.ZodError) {
       return typeof field === 'string' ? [[field, issue.message]] : []
     }),
   )
+}
+
+function seriesInputErrorResponse(error: WeeklySeriesInputError) {
+  return {
+    code: error.code,
+    message: error.message,
+    fieldErrors: { [error.field]: error.code },
+  }
+}
+
+function parseWeeklySeries(body: unknown):
+  | { success: true; data: WeeklySeriesInput }
+  | { success: false; response: { code: string; message: string; fieldErrors: Record<string, string> } } {
+  const parsed = weeklySeriesSchema.safeParse(body)
+  if (!parsed.success) {
+    return {
+      success: false,
+      response: {
+        code: 'INVALID_BOOKING_SERIES',
+        message: 'Vérifiez les informations de la série.',
+        fieldErrors: validationErrors(parsed.error),
+      },
+    }
+  }
+  return { success: true, data: parsed.data }
 }
 
 export const bookingRoutes = new Hono<{ Variables: { user: AuthUser } }>()
@@ -63,6 +103,101 @@ bookingRoutes.get('/me', async (c) => {
       totalPages: Math.ceil(total / pageSize),
     },
   })
+})
+
+bookingRoutes.post('/series/preview', async (c) => {
+  let body: unknown
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({
+      code: 'INVALID_BOOKING_SERIES',
+      message: 'Données de série invalides.',
+      fieldErrors: {},
+    }, 400)
+  }
+  const parsed = parseWeeklySeries(body)
+  if (!parsed.success) return c.json(parsed.response, 400)
+
+  const room = await roomService.getRoom(parsed.data.roomId)
+  if (!room) {
+    return c.json({ code: 'ROOM_NOT_FOUND', message: 'Salle introuvable ou inactive.' }, 404)
+  }
+
+  try {
+    const occurrences = await previewWeeklySeries(parsed.data)
+    return c.json({
+      occurrences: occurrences.map((occurrence) => ({
+        debut: occurrence.debut.toISOString(),
+        fin: occurrence.fin.toISOString(),
+        enConflit: occurrence.enConflit,
+        raison: occurrence.raison,
+      })),
+    })
+  } catch (error) {
+    if (error instanceof WeeklySeriesInputError) {
+      return c.json(seriesInputErrorResponse(error), 422)
+    }
+    throw error
+  }
+})
+
+bookingRoutes.post('/series', async (c) => {
+  let body: unknown
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({
+      code: 'INVALID_BOOKING_SERIES',
+      message: 'Données de série invalides.',
+      fieldErrors: {},
+    }, 400)
+  }
+  const parsed = parseWeeklySeries(body)
+  if (!parsed.success) return c.json(parsed.response, 400)
+
+  try {
+    const occurrences = prepareWeeklySeries(parsed.data)
+    const bookings = await bookingRepository.createWeeklyBookingSeries(
+      occurrences.map(({ debut, fin }) => ({
+        userId: c.get('user').id,
+        roomId: parsed.data.roomId,
+        debut,
+        fin,
+        motif: parsed.data.motif,
+      })),
+    )
+    return c.json({
+      serieId: bookings[0].serieId,
+      items: bookings.map(({ id, debut, fin, statut, serieId }) => ({
+        id,
+        debut: debut.toISOString(),
+        fin: fin.toISOString(),
+        statut,
+        serieId,
+      })),
+    }, 201)
+  } catch (error) {
+    if (error instanceof WeeklySeriesInputError) {
+      return c.json(seriesInputErrorResponse(error), 422)
+    }
+    if (error instanceof bookingRepository.BookingRoomUnavailableError) {
+      return c.json({ code: 'ROOM_NOT_FOUND', message: 'Salle introuvable ou inactive.' }, 404)
+    }
+    if (error instanceof bookingRepository.BookingSeriesConflictError) {
+      return c.json({
+        code: 'BOOKING_SERIES_CONFLICT',
+        message: 'Au moins une occurrence est en conflit ou dans une période de fermeture; aucune réservation n’a été créée.',
+        occurrences: error.conflicts.map(({ debut, fin, reason }) => ({
+          debut: debut.toISOString(),
+          fin: fin.toISOString(),
+          enConflit: true,
+          raison: reason,
+        })),
+      }, 409)
+    }
+    throw error
+  }
 })
 
 bookingRoutes.patch('/:id/cancel', async (c) => {

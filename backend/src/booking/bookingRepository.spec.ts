@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/index.js'
-import { bookings, rooms, users } from '../db/schema.js'
+import { bookings, roomClosures, rooms, users } from '../db/schema.js'
 import * as bookingRepository from './bookingRepository.js'
 import type { NewBooking } from './bookingRepository.js'
 
@@ -42,6 +42,8 @@ describe('bookingRepository', () => {
   afterEach(async () => {
     await db.delete(bookings).where(eq(bookings.userId, userId))
     await db.delete(bookings).where(eq(bookings.userId, otherUserId))
+    await db.delete(roomClosures).where(eq(roomClosures.roomId, roomId))
+    await db.delete(roomClosures).where(eq(roomClosures.roomId, otherRoomId))
     await db.delete(rooms).where(eq(rooms.id, otherRoomId))
     await db.delete(rooms).where(eq(rooms.id, roomId))
     await db.delete(users).where(eq(users.id, otherUserId))
@@ -196,6 +198,67 @@ describe('bookingRepository', () => {
         motif: 'Nouvelle demande',
       }),
     ).rejects.toBeInstanceOf(bookingRepository.BookingConflictError)
+  })
+
+  it('creates a weekly series atomically with a shared series id', async () => {
+    const firstStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const firstEnd = new Date(firstStart.getTime() + 60 * 60 * 1000)
+    const secondStart = new Date(firstStart.getTime() + 7 * 24 * 60 * 60 * 1000)
+    const secondEnd = new Date(secondStart.getTime() + 60 * 60 * 1000)
+
+    const created = await bookingRepository.createWeeklyBookingSeries([
+      { userId, roomId, debut: firstStart, fin: firstEnd, motif: 'Hebdomadaire' },
+      { userId, roomId, debut: secondStart, fin: secondEnd, motif: 'Hebdomadaire' },
+    ])
+
+    expect(created).toHaveLength(2)
+    expect(created.every((booking) => booking.statut === 'EN_ATTENTE')).toBe(true)
+    expect(created[0].serieId).toBeTruthy()
+    expect(created[0].serieId).toBe(created[1].serieId)
+  })
+
+  it('does not create any series occurrence when a middle booking conflicts', async () => {
+    const firstStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const secondStart = new Date(firstStart.getTime() + 7 * 24 * 60 * 60 * 1000)
+    const thirdStart = new Date(firstStart.getTime() + 14 * 24 * 60 * 60 * 1000)
+    await bookingRepository.create({
+      userId: otherUserId,
+      roomId,
+      debut: secondStart,
+      fin: new Date(secondStart.getTime() + 60 * 60 * 1000),
+      motif: 'Conflit au milieu',
+      statut: 'APPROUVEE',
+    })
+
+    await expect(bookingRepository.createWeeklyBookingSeries([
+      { userId, roomId, debut: firstStart, fin: new Date(firstStart.getTime() + 60 * 60 * 1000), motif: 'Hebdomadaire' },
+      { userId, roomId, debut: secondStart, fin: new Date(secondStart.getTime() + 60 * 60 * 1000), motif: 'Hebdomadaire' },
+      { userId, roomId, debut: thirdStart, fin: new Date(thirdStart.getTime() + 60 * 60 * 1000), motif: 'Hebdomadaire' },
+    ])).rejects.toMatchObject({
+      conflicts: [{ reason: 'BOOKING_CONFLICT' }],
+    })
+
+    expect(await bookingRepository.findByUserId(userId)).toEqual([])
+  })
+
+  it('does not create any occurrence when a series overlaps a room closure', async () => {
+    const firstStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const secondStart = new Date(firstStart.getTime() + 7 * 24 * 60 * 60 * 1000)
+    await db.insert(roomClosures).values({
+      roomId,
+      debut: secondStart,
+      fin: new Date(secondStart.getTime() + 60 * 60 * 1000),
+      motif: 'Fermeture de test',
+    })
+
+    await expect(bookingRepository.createWeeklyBookingSeries([
+      { userId, roomId, debut: firstStart, fin: new Date(firstStart.getTime() + 60 * 60 * 1000), motif: 'Hebdomadaire' },
+      { userId, roomId, debut: secondStart, fin: new Date(secondStart.getTime() + 60 * 60 * 1000), motif: 'Hebdomadaire' },
+    ])).rejects.toMatchObject({
+      conflicts: [{ reason: 'ROOM_CLOSED' }],
+    })
+
+    expect(await bookingRepository.findByUserId(userId)).toEqual([])
   })
 
   it('allows only one of two simultaneous overlapping approvals', async () => {

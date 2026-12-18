@@ -71,6 +71,13 @@
       "when": 1797521901994,
       "tag": "0009_add_booking_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797521901995,
+      "tag": "0010_add_room_closures",
+      "breakpoints": true
     }
   ]
 }
