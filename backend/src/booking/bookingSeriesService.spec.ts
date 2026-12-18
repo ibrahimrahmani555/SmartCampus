@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   generateWeeklyOccurrences,
   previewWeeklySeries,
+  selectWeeklyOccurrences,
   WeeklySeriesInputError,
   type WeeklySeriesInput,
 } from './bookingSeriesService.js'
@@ -97,5 +98,17 @@ describe('booking series service', () => {
       { enConflit: true, raison: 'ROOM_CLOSED' },
     ])
     expect(mocks.hasConflict).toHaveBeenCalledTimes(3)
+  })
+
+  it('selects only generated occurrence starts and requires at least one selection', () => {
+    const occurrences = generateWeeklyOccurrences(input)
+    expect(selectWeeklyOccurrences(
+      input,
+      [occurrences[1].debut.toISOString()],
+    )).toEqual([occurrences[1]])
+
+    expect(() => selectWeeklyOccurrences(input, [])).toThrowError(WeeklySeriesInputError)
+    expect(() => selectWeeklyOccurrences(input, ['2027-01-05T09:00:00.000Z']))
+      .toThrowError(WeeklySeriesInputError)
   })
 })

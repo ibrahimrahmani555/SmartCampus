@@ -9,14 +9,17 @@ describe('permissions', () => {
     ['student', 'availability:read', true],
     ['student', 'favorites:manage', true],
     ['student', 'rooms:manage', false],
+    ['student', 'bookings:series', false],
     ['staff', 'rooms:read', true],
     ['staff', 'availability:read', true],
     ['staff', 'favorites:manage', true],
     ['staff', 'rooms:manage', false],
+    ['staff', 'bookings:series', true],
     ['admin', 'rooms:read', true],
     ['admin', 'availability:read', true],
     ['admin', 'favorites:manage', true],
     ['admin', 'rooms:manage', true],
+    ['admin', 'bookings:series', false],
   ] as const)('%s can %s: %s', (role, permission, expected) => {
     expect(can(role, permission)).toBe(expected)
   })

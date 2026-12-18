@@ -2,12 +2,17 @@ import { ref } from 'vue'
 import { getCurrentUser } from '../services/auth'
 
 export type Role = 'student' | 'staff' | 'admin'
-export type Permission = 'rooms:read' | 'availability:read' | 'favorites:manage' | 'rooms:manage'
+export type Permission =
+  | 'rooms:read'
+  | 'availability:read'
+  | 'favorites:manage'
+  | 'rooms:manage'
+  | 'bookings:series'
 
 // Keep this table synchronized with backend/src/auth/permissions.ts.
 const rolePermissions: Record<Role, readonly Permission[]> = {
   student: ['rooms:read', 'availability:read', 'favorites:manage'],
-  staff: ['rooms:read', 'availability:read', 'favorites:manage'],
+  staff: ['rooms:read', 'availability:read', 'favorites:manage', 'bookings:series'],
   admin: ['rooms:read', 'availability:read', 'favorites:manage', 'rooms:manage'],
 }
 

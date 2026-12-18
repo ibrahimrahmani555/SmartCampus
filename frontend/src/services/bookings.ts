@@ -34,6 +34,7 @@ export interface MyBooking {
   motif: string
   statut: BookingStatus
   motifRefus: string | null
+  serieId: string | null
   proposedRoomId: string | null
   proposedRoomName: string | null
   proposedBuilding: string | null

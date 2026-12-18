@@ -261,6 +261,43 @@ describe('bookingRepository', () => {
     expect(await bookingRepository.findByUserId(userId)).toEqual([])
   })
 
+  it('cancels only future active occurrences and leaves started and terminal rows untouched', async () => {
+    const serieId = randomUUID()
+    const now = new Date()
+    const started = await createBooking({
+      serieId,
+      statut: 'APPROUVEE',
+      debut: new Date(now.getTime() - 60 * 60 * 1000),
+      fin: new Date(now.getTime() + 60 * 60 * 1000),
+    })
+    const futurePending = await createBooking({
+      serieId,
+      statut: 'EN_ATTENTE',
+      debut: new Date(now.getTime() + 60 * 60 * 1000),
+      fin: new Date(now.getTime() + 2 * 60 * 60 * 1000),
+    })
+    const futureApproved = await createBooking({
+      serieId,
+      statut: 'APPROUVEE',
+      debut: new Date(now.getTime() + 3 * 60 * 60 * 1000),
+      fin: new Date(now.getTime() + 4 * 60 * 60 * 1000),
+    })
+    const refused = await createBooking({
+      serieId,
+      statut: 'REFUSEE',
+      debut: new Date(now.getTime() + 5 * 60 * 60 * 1000),
+      fin: new Date(now.getTime() + 6 * 60 * 60 * 1000),
+    })
+
+    const result = await bookingRepository.cancelBookingSeries(serieId, userId, now)
+
+    expect(result).toEqual({ cancelledCount: 2, startedCount: 1 })
+    expect(await bookingRepository.findById(started.id)).toMatchObject({ statut: 'APPROUVEE' })
+    expect(await bookingRepository.findById(futurePending.id)).toMatchObject({ statut: 'ANNULEE' })
+    expect(await bookingRepository.findById(futureApproved.id)).toMatchObject({ statut: 'ANNULEE' })
+    expect(await bookingRepository.findById(refused.id)).toMatchObject({ statut: 'REFUSEE' })
+  })
+
   it('allows only one of two simultaneous overlapping approvals', async () => {
     const first = await createBooking()
     const second = await createBooking({

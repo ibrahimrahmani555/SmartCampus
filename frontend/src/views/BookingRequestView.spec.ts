@@ -106,6 +106,7 @@ describe('BookingRequestView', () => {
           motif: 'Cours',
           statut: 'APPROUVEE',
           motifRefus: null,
+          serieId: null,
           proposedRoomId: 'room-1',
           proposedRoomName: 'Salle Atlas',
           proposedBuilding: 'Bâtiment A',

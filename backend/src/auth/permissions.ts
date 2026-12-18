@@ -2,11 +2,16 @@ import type { MiddlewareHandler } from 'hono'
 import type { AuthUser } from './sessionMiddleware.js'
 
 export type Role = 'student' | 'staff' | 'admin'
-export type Permission = 'rooms:read' | 'availability:read' | 'favorites:manage' | 'rooms:manage'
+export type Permission =
+  | 'rooms:read'
+  | 'availability:read'
+  | 'favorites:manage'
+  | 'rooms:manage'
+  | 'bookings:series'
 
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   student: ['rooms:read', 'availability:read', 'favorites:manage'],
-  staff: ['rooms:read', 'availability:read', 'favorites:manage'],
+  staff: ['rooms:read', 'availability:read', 'favorites:manage', 'bookings:series'],
   admin: ['rooms:read', 'availability:read', 'favorites:manage', 'rooms:manage'],
 }
 
