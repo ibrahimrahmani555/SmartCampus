@@ -232,51 +232,15 @@ export async function hasConflict(
   debut: Date,
   fin: Date,
   excludeBookingId?: string,
+  executor: Pick<typeof db, 'select'> = db,
 ) {
-  const [conflict] = await db
+  const [conflict] = await executor
     .select({ id: bookings.id })
     .from(bookings)
     .where(conflictCondition(roomId, debut, fin, excludeBookingId))
     .limit(1)
 
   return conflict !== undefined
-}
-
-export async function approveBooking(bookingId: string) {
-  return db.transaction(async (tx) => {
-    const [booking] = await tx
-      .select()
-      .from(bookings)
-      .where(eq(bookings.id, bookingId))
-      .for('update')
-      .limit(1)
-
-    if (!booking) throw new Error('Réservation introuvable.')
-    if (booking.statut !== 'EN_ATTENTE') throw new Error('Seules les réservations en attente peuvent être approuvées.')
-
-    await tx
-      .select({ id: rooms.id })
-      .from(rooms)
-      .where(eq(rooms.id, booking.roomId))
-      .for('update')
-
-    const [conflict] = await tx
-      .select({ id: bookings.id })
-      .from(bookings)
-      .where(conflictCondition(booking.roomId, booking.debut, booking.fin, booking.id))
-      .limit(1)
-
-    if (conflict) throw new BookingConflictError()
-
-    const [approvedBooking] = await tx
-      .update(bookings)
-      .set({ statut: 'APPROUVEE', updatedAt: new Date() })
-      .where(and(eq(bookings.id, bookingId), eq(bookings.statut, 'EN_ATTENTE')))
-      .returning()
-
-    if (!approvedBooking) throw new Error('La réservation n’est plus en attente.')
-    return approvedBooking
-  })
 }
 
 export async function updateBooking(bookingId: string, userId: string, edit: BookingEdit) {
