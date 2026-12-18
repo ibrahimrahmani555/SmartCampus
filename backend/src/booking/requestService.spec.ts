@@ -1,0 +1,273 @@
+import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { db } from '../db/index.js'
+import { bookings, rooms, users } from '../db/schema.js'
+import { BookingConflictError } from './bookingRepository.js'
+import {
+  REQUEST_APPROVED_EVENT,
+  requestEvents,
+  type RequestApprovedEvent,
+} from './requestEvents.js'
+import {
+  approve,
+  reject,
+  RequestAdministratorRequiredError,
+  RequestAlreadyProcessedError,
+  RequestRejectionReasonRequiredError,
+} from './requestService.js'
+
+describe('requestService', () => {
+  const building = `SC73-${randomUUID()}`
+  const start = new Date('2027-01-18T10:00:00.000Z')
+  const end = new Date('2027-01-18T11:00:00.000Z')
+  let requesterId: string
+  let adminId: string
+  let roomId: string
+
+  beforeEach(async () => {
+    const [requester] = await db
+      .insert(users)
+      .values({ email: `${randomUUID()}@smartcampus.test`, passwordHash: 'test-hash' })
+      .returning({ id: users.id })
+    const [admin] = await db
+      .insert(users)
+      .values({ email: `${randomUUID()}@smartcampus.test`, passwordHash: 'test-hash', role: 'admin' })
+      .returning({ id: users.id })
+    const [room] = await db
+      .insert(rooms)
+      .values({ name: 'Request test room', building, capacity: 20, equipment: [] })
+      .returning({ id: rooms.id })
+
+    requesterId = requester.id
+    adminId = admin.id
+    roomId = room.id
+  })
+
+  afterEach(async () => {
+    await db.delete(bookings).where(eq(bookings.userId, requesterId))
+    await db.delete(rooms).where(eq(rooms.id, roomId))
+    await db.delete(users).where(eq(users.id, adminId))
+    await db.delete(users).where(eq(users.id, requesterId))
+  })
+
+  async function createBooking(overrides: Partial<typeof bookings.$inferInsert> = {}) {
+    const [booking] = await db
+      .insert(bookings)
+      .values({
+        userId: requesterId,
+        roomId,
+        debut: start,
+        fin: end,
+        motif: 'Test request',
+        ...overrides,
+      })
+      .returning()
+    return booking
+  }
+
+  it('approves a pending request and records the administrator and decision time', async () => {
+    const request = await createBooking()
+    const eventPromise = new Promise<RequestApprovedEvent>((resolve) => {
+      requestEvents.once(REQUEST_APPROVED_EVENT, resolve)
+    })
+
+    const approved = await approve(request.id, adminId)
+    const event = await eventPromise
+
+    expect(approved).toMatchObject({
+      statut: 'APPROUVEE',
+      decidedBy: adminId,
+      decidedAt: expect.any(Date),
+    })
+    expect(event).toEqual({
+      bookingId: request.id,
+      requesterId,
+      adminId,
+      decidedAt: approved.decidedAt,
+    })
+  })
+
+  it('rejects a pending request with a required, trimmed reason', async () => {
+    const request = await createBooking()
+
+    const refused = await reject(request.id, adminId, '  Salle indisponible  ')
+
+    expect(refused).toMatchObject({
+      statut: 'REFUSEE',
+      motifRefus: 'Salle indisponible',
+      decidedBy: adminId,
+      decidedAt: expect.any(Date),
+    })
+    await expect(reject(request.id, adminId, 'Autre motif')).rejects.toBeInstanceOf(RequestAlreadyProcessedError)
+    await expect(reject(request.id, adminId, '   ')).rejects.toBeInstanceOf(RequestRejectionReasonRequiredError)
+  })
+
+  it.each(['APPROUVEE', 'REFUSEE', 'ANNULEE'] as const)(
+    'does not approve or reject a request already in status %s',
+    async (statut) => {
+      const request = await createBooking({ statut })
+
+      await expect(approve(request.id, adminId)).rejects.toBeInstanceOf(RequestAlreadyProcessedError)
+      await expect(reject(request.id, adminId, 'Motif')).rejects.toBeInstanceOf(RequestAlreadyProcessedError)
+    },
+  )
+
+  it('applies an approved booking proposal without changing its original request status', async () => {
+    const request = await createBooking({
+      statut: 'APPROUVEE',
+      proposedRoomId: roomId,
+      proposedDebut: new Date('2027-01-18T12:00:00.000Z'),
+      proposedFin: new Date('2027-01-18T13:00:00.000Z'),
+      proposedMotif: 'Motif modifié',
+    })
+
+    const approved = await approve(request.id, adminId)
+
+    expect(approved).toMatchObject({
+      statut: 'APPROUVEE',
+      debut: new Date('2027-01-18T12:00:00.000Z'),
+      fin: new Date('2027-01-18T13:00:00.000Z'),
+      motif: 'Motif modifié',
+      proposedRoomId: null,
+      proposedDebut: null,
+      proposedFin: null,
+      proposedMotif: null,
+      decidedBy: adminId,
+    })
+  })
+
+  it('rejects a booking proposal while keeping the approved original booking intact', async () => {
+    const request = await createBooking({
+      statut: 'APPROUVEE',
+      proposedRoomId: roomId,
+      proposedDebut: new Date('2027-01-18T12:00:00.000Z'),
+      proposedFin: new Date('2027-01-18T13:00:00.000Z'),
+      proposedMotif: 'Motif modifié',
+    })
+
+    const refused = await reject(request.id, adminId, 'Créneau non disponible')
+
+    expect(refused).toMatchObject({
+      statut: 'APPROUVEE',
+      debut: start,
+      fin: end,
+      motif: 'Test request',
+      motifRefus: 'Créneau non disponible',
+      proposedRoomId: null,
+      proposedDebut: null,
+      proposedFin: null,
+      proposedMotif: null,
+      decidedBy: adminId,
+    })
+  })
+
+  it('decides all actionable occurrences of a series atomically', async () => {
+    const serieId = randomUUID()
+    const first = await createBooking({ serieId })
+    const second = await createBooking({
+      serieId,
+      debut: new Date('2027-01-25T10:00:00.000Z'),
+      fin: new Date('2027-01-25T11:00:00.000Z'),
+    })
+
+    const approved = await approve(first.id, adminId)
+
+    expect(approved.statut).toBe('APPROUVEE')
+    const occurrences = await db.select().from(bookings).where(eq(bookings.serieId, serieId))
+    expect(occurrences).toHaveLength(2)
+    expect(occurrences.every((occurrence) => (
+      occurrence.statut === 'APPROUVEE' && occurrence.decidedBy === adminId && occurrence.decidedAt
+    ))).toBe(true)
+    await expect(approve(second.id, adminId)).rejects.toBeInstanceOf(RequestAlreadyProcessedError)
+  })
+
+  it('rejects all actionable occurrences of a series atomically', async () => {
+    const serieId = randomUUID()
+    const first = await createBooking({ serieId })
+    await createBooking({
+      serieId,
+      debut: new Date('2027-01-25T10:00:00.000Z'),
+      fin: new Date('2027-01-25T11:00:00.000Z'),
+    })
+
+    await reject(first.id, adminId, 'Série non retenue')
+
+    const occurrences = await db.select().from(bookings).where(eq(bookings.serieId, serieId))
+    expect(occurrences).toHaveLength(2)
+    expect(occurrences.every((occurrence) => (
+      occurrence.statut === 'REFUSEE'
+      && occurrence.motifRefus === 'Série non retenue'
+      && occurrence.decidedBy === adminId
+      && occurrence.decidedAt
+    ))).toBe(true)
+  })
+
+  it('rolls back every occurrence if one series occurrence conflicts', async () => {
+    const serieId = randomUUID()
+    const first = await createBooking({ serieId })
+    await createBooking({
+      serieId,
+      debut: new Date('2027-01-25T10:00:00.000Z'),
+      fin: new Date('2027-01-25T11:00:00.000Z'),
+    })
+    await createBooking({
+      statut: 'APPROUVEE',
+      debut: new Date('2027-01-25T10:30:00.000Z'),
+      fin: new Date('2027-01-25T11:30:00.000Z'),
+    })
+
+    await expect(approve(first.id, adminId)).rejects.toBeInstanceOf(BookingConflictError)
+
+    const occurrences = await db.select().from(bookings).where(eq(bookings.serieId, serieId))
+    expect(occurrences.map((occurrence) => occurrence.statut)).toEqual(['EN_ATTENTE', 'EN_ATTENTE'])
+    expect(occurrences.every((occurrence) => occurrence.decidedAt === null)).toBe(true)
+  })
+
+  it('allows only one of two simultaneous overlapping approvals', async () => {
+    const first = await createBooking()
+    const second = await createBooking({
+      debut: new Date('2027-01-18T10:30:00.000Z'),
+      fin: new Date('2027-01-18T11:30:00.000Z'),
+    })
+
+    const results = await Promise.allSettled([
+      approve(first.id, adminId),
+      approve(second.id, adminId),
+    ])
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    const failed = results.find((result) => result.status === 'rejected')
+    expect(failed).toMatchObject({
+      status: 'rejected',
+      reason: expect.any(BookingConflictError),
+    })
+  })
+
+  it('allows only one of two simultaneous decisions on the same request', async () => {
+    const request = await createBooking()
+
+    const results = await Promise.allSettled([
+      approve(request.id, adminId),
+      approve(request.id, adminId),
+    ])
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    const failed = results.find((result) => result.status === 'rejected')
+    expect(failed).toMatchObject({
+      status: 'rejected',
+      reason: expect.any(RequestAlreadyProcessedError),
+    })
+  })
+
+  it('requires an active administrator for either decision', async () => {
+    const request = await createBooking()
+
+    await expect(approve(request.id, requesterId)).rejects.toBeInstanceOf(RequestAdministratorRequiredError)
+    await expect(reject(request.id, requesterId, 'Motif')).rejects.toBeInstanceOf(RequestAdministratorRequiredError)
+    expect(await db.select().from(bookings).where(eq(bookings.id, request.id))).toMatchObject([
+      { statut: 'EN_ATTENTE', decidedBy: null, decidedAt: null },
+    ])
+  })
+})
