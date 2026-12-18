@@ -129,6 +129,8 @@ export const bookings = pgTable(
     proposedMotif: text('proposed_motif'),
     statut: bookingStatusEnum('statut').notNull().default('EN_ATTENTE'),
     motifRefus: text('motif_refus'),
+    decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
     serieId: uuid('serie_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

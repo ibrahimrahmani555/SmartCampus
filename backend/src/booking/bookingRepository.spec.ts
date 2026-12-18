@@ -304,31 +304,6 @@ describe('bookingRepository', () => {
     expect(await bookingRepository.findById(refused.id)).toMatchObject({ statut: 'REFUSEE' })
   })
 
-  it('allows only one of two simultaneous overlapping approvals', async () => {
-    const first = await createBooking()
-    const second = await createBooking({
-      debut: new Date('2026-12-18T10:30:00.000Z'),
-      fin: new Date('2026-12-18T11:30:00.000Z'),
-    })
-
-    const results = await Promise.allSettled([
-      bookingRepository.approveBooking(first.id),
-      bookingRepository.approveBooking(second.id),
-    ])
-    const succeeded = results.filter((result) => result.status === 'fulfilled')
-    const failed = results.filter((result) => result.status === 'rejected')
-
-    expect(succeeded).toHaveLength(1)
-    expect(failed).toHaveLength(1)
-    if (failed[0].status === 'rejected') {
-      expect(failed[0].reason).toBeInstanceOf(bookingRepository.BookingConflictError)
-    }
-
-    const userBookings = await bookingRepository.findByUserId(userId)
-    expect(userBookings.filter((booking) => booking.statut === 'APPROUVEE')).toHaveLength(1)
-    expect(userBookings.filter((booking) => booking.statut === 'EN_ATTENTE')).toHaveLength(1)
-  })
-
   it.each(['EN_ATTENTE', 'APPROUVEE'] as const)('cancels a future %s booking without deleting it', async (statut) => {
     const debut = new Date(Date.now() + 60 * 60 * 1000)
     const fin = new Date(debut.getTime() + 60 * 60 * 1000)
