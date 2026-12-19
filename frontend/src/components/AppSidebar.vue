@@ -36,7 +36,20 @@
         <span aria-hidden="true">↻</span>
         Réservation hebdomadaire
       </RouterLink>
+      <RouterLink v-if="auth.can('requests:read')" class="sidebar__link" to="/admin/requests">
+        <span aria-hidden="true">▣</span>
+        Demandes en attente
+        <span v-if="pendingRequestCount !== null" class="sidebar__badge" :aria-label="`${pendingRequestCount} demandes en attente`">
+          {{ pendingRequestCount > 99 ? '99+' : pendingRequestCount }}
+        </span>
+        <span v-else-if="countUnavailable" class="sidebar__badge sidebar__badge--error" aria-label="Nombre indisponible">
+          !
+        </span>
+      </RouterLink>
     </nav>
+    <p v-if="countUnavailable && auth.can('requests:read')" class="sidebar__count-error" role="status">
+      Le nombre de demandes en attente est indisponible.
+    </p>
 
     <button class="sidebar__logout" type="button" @click="signOut">
       Déconnexion
@@ -46,14 +59,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
+import { getPendingRequestCount } from '../services/adminRequests'
 import { logout } from '../services/auth'
 
 const router = useRouter()
 const auth = useAuth()
 const menuOpen = ref(false)
+const pendingRequestCount = ref<number | null>(null)
+const countUnavailable = ref(false)
 
 async function signOut() {
   try {
@@ -62,6 +78,15 @@ async function signOut() {
     await router.push('/login')
   }
 }
+
+onMounted(async () => {
+  if (!auth.can('requests:read')) return
+  try {
+    pendingRequestCount.value = await getPendingRequestCount()
+  } catch {
+    countUnavailable.value = true
+  }
+})
 </script>
 
 <style scoped>
@@ -142,6 +167,42 @@ async function signOut() {
   color: var(--yellow, #d9b84f);
   font-size: 1.1rem;
   text-align: center;
+}
+
+.sidebar__badge {
+  display: inline-flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--yellow, #d9b84f);
+  color: var(--green, #173b32);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.sidebar__link .sidebar__badge {
+  width: auto;
+  color: var(--green, #173b32);
+}
+
+.sidebar__link.router-link-active .sidebar__badge {
+  background: var(--green, #173b32);
+  color: var(--yellow, #d9b84f);
+}
+
+.sidebar__badge--error {
+  background: #b42318;
+  color: #fff;
+}
+
+.sidebar__count-error {
+  margin: 8px 4px;
+  color: #ffd1cc;
+  font-size: 0.78rem;
 }
 
 .sidebar__link.router-link-active {

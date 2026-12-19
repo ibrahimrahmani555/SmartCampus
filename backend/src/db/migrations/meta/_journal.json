@@ -85,6 +85,13 @@
       "when": 1797521901996,
       "tag": "0011_add_booking_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797521901997,
+      "tag": "0012_add_user_display_name",
+      "breakpoints": true
     }
   ]
 }

@@ -21,16 +21,18 @@ export async function setLockedUntil(userId: string, lockedUntil: Date | null) {
 
 export async function create({
   email,
+  displayName,
   passwordHash,
   role,
 }: {
   email: string
+  displayName?: string | null
   passwordHash: string
   role: UserRole
 }) {
   const [user] = await db
     .insert(users)
-    .values({ email: email.trim().toLowerCase(), passwordHash, role })
+    .values({ email: email.trim().toLowerCase(), displayName: displayName?.trim() || null, passwordHash, role })
     .returning()
 
   return user
