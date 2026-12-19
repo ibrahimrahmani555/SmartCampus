@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   findPendingRequests: vi.fn(),
   countPendingRequests: vi.fn(),
+  approve: vi.fn(),
+  RequestAdministratorRequiredError: class RequestAdministratorRequiredError extends Error {},
+  RequestAlreadyProcessedError: class RequestAlreadyProcessedError extends Error {},
+  RequestNotFoundError: class RequestNotFoundError extends Error {},
 }))
 
 vi.mock('../auth/sessionRepository.js', () => ({
@@ -16,6 +20,12 @@ vi.mock('../auth/sessionRepository.js', () => ({
 vi.mock('./adminRequestRepository.js', () => ({
   findPendingRequests: mocks.findPendingRequests,
   countPendingRequests: mocks.countPendingRequests,
+}))
+vi.mock('../booking/requestService.js', () => ({
+  approve: mocks.approve,
+  RequestAdministratorRequiredError: mocks.RequestAdministratorRequiredError,
+  RequestAlreadyProcessedError: mocks.RequestAlreadyProcessedError,
+  RequestNotFoundError: mocks.RequestNotFoundError,
 }))
 
 import app from '../index.js'
@@ -41,6 +51,7 @@ describe('GET /api/admin/requests', () => {
       total: 1,
     })
     mocks.countPendingRequests.mockReset().mockResolvedValue(1)
+    mocks.approve.mockReset().mockResolvedValue({ id: roomId, statut: 'APPROUVEE' })
   })
 
   it('returns 401 when no user is authenticated', async () => {
@@ -99,5 +110,65 @@ describe('GET /api/admin/requests', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ pendingCount: 1 })
     expect(mocks.countPendingRequests).toHaveBeenCalledOnce()
+  })
+
+  it('approves a request using the authenticated administrator', async () => {
+    const response = await app.request(`/api/admin/requests/${roomId}/approve`, {
+      method: 'PATCH',
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ id: roomId, statut: 'APPROUVEE' })
+    expect(mocks.approve).toHaveBeenCalledWith(roomId, 'admin-id')
+  })
+
+  it('requires an authenticated administrator to approve requests', async () => {
+    mocks.findWithUser.mockResolvedValue(undefined)
+    const unauthenticated = await app.request(`/api/admin/requests/${roomId}/approve`, { method: 'PATCH' })
+    expect(unauthenticated.status).toBe(401)
+    expect(mocks.approve).not.toHaveBeenCalled()
+
+    mocks.findWithUser.mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: 'student-id', email: 'student@campus.test', role: 'student', status: 'active' },
+    })
+    const forbidden = await app.request(`/api/admin/requests/${roomId}/approve`, {
+      method: 'PATCH',
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+    expect(forbidden.status).toBe(403)
+    expect(mocks.approve).not.toHaveBeenCalled()
+  })
+
+  it('returns a clear conflict when the slot is already approved', async () => {
+    const { BookingConflictError } = await import('../booking/bookingRepository.js')
+    mocks.approve.mockRejectedValue(new BookingConflictError())
+
+    const response = await app.request(`/api/admin/requests/${roomId}/approve`, {
+      method: 'PATCH',
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      code: 'BOOKING_CONFLICT',
+      message: 'Ce créneau est déjà réservé par une réservation approuvée.',
+    })
+  })
+
+  it('returns a conflict when the request was already handled', async () => {
+    mocks.approve.mockRejectedValue(new mocks.RequestAlreadyProcessedError('Cette demande a déjà été traitée.'))
+
+    const response = await app.request(`/api/admin/requests/${roomId}/approve`, {
+      method: 'PATCH',
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({
+      code: 'REQUEST_ALREADY_PROCESSED',
+      message: 'Cette demande a déjà été traitée.',
+    })
   })
 })

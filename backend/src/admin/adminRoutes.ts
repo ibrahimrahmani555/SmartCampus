@@ -1,7 +1,14 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { requireRole, type Role } from '../auth/permissions.js'
+import { requireRole } from '../auth/permissions.js'
 import { requireSession, type AuthUser } from '../auth/sessionMiddleware.js'
+import * as bookingRepository from '../booking/bookingRepository.js'
+import {
+  RequestAdministratorRequiredError,
+  RequestAlreadyProcessedError,
+  RequestNotFoundError,
+  approve,
+} from '../booking/requestService.js'
 import * as adminRequestRepository from './adminRequestRepository.js'
 
 const dateSchema = z.string()
@@ -37,14 +44,14 @@ adminRoutes.get('/requests', async (c) => {
   }
 
   const { statut: _statut, salle, role, ...pagination } = parsed.data
-  const { items, total } = await adminRequestRepository.findPendingRequests({
+  const { items: requestItems, total } = await adminRequestRepository.findPendingRequests({
     ...pagination,
     roomId: salle,
-    role: role as Role | undefined,
+    role,
   })
 
   return c.json({
-    items,
+    items: requestItems,
     pagination: {
       page: pagination.page,
       pageSize: pagination.pageSize,
@@ -58,4 +65,33 @@ adminRoutes.get('/requests/count', async (c) => {
   c.header('Cache-Control', 'no-store')
   const pendingCount = await adminRequestRepository.countPendingRequests()
   return c.json({ pendingCount })
+})
+
+adminRoutes.patch('/requests/:id/approve', async (c) => {
+  const parsedId = z.uuid().safeParse(c.req.param('id'))
+  if (!parsedId.success) {
+    return c.json({ code: 'REQUEST_NOT_FOUND', message: 'Cette demande est introuvable.' }, 404)
+  }
+
+  try {
+    const booking = await approve(parsedId.data, c.get('user').id)
+    return c.json({ id: booking.id, statut: booking.statut })
+  } catch (error) {
+    if (error instanceof RequestNotFoundError) {
+      return c.json({ code: 'REQUEST_NOT_FOUND', message: error.message }, 404)
+    }
+    if (error instanceof RequestAlreadyProcessedError) {
+      return c.json({ code: 'REQUEST_ALREADY_PROCESSED', message: error.message }, 409)
+    }
+    if (error instanceof bookingRepository.BookingConflictError) {
+      return c.json({
+        code: 'BOOKING_CONFLICT',
+        message: 'Ce créneau est déjà réservé par une réservation approuvée.',
+      }, 409)
+    }
+    if (error instanceof RequestAdministratorRequiredError) {
+      return c.json({ code: 'FORBIDDEN', message: 'Accès refusé.' }, 403)
+    }
+    throw error
+  }
 })

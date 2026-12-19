@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 
 export const requestEvents = new EventEmitter()
-export const REQUEST_APPROVED_EVENT = 'request.approved'
+export const BOOKING_APPROVED_EVENT = 'BookingApproved'
+export const REQUEST_APPROVED_EVENT = BOOKING_APPROVED_EVENT
 
 export interface RequestApprovedEvent {
   bookingId: string

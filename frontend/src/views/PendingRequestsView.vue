@@ -14,6 +14,10 @@
           </p>
         </header>
 
+        <p v-if="successMessage" class="approval-success" role="status" aria-live="polite">
+          {{ successMessage }}
+        </p>
+
         <form class="request-filters" aria-label="Filtres des demandes" @submit.prevent="applyFilters">
           <label>
             Salle
@@ -69,10 +73,24 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="request in requests" :key="request.id">
+                <tr
+                  v-for="request in requests"
+                  :id="`request-${request.requestKey}`"
+                  :key="request.id"
+                >
                   <td>
                     <strong>{{ request.requesterName }}</strong>
                     <span class="requester-role">{{ roleLabels[request.requesterRole] }}</span>
+                    <div v-if="request.conflicts.length" class="request-conflicts">
+                      <span class="conflict-badge">En conflit</span>
+                      <a
+                        v-for="conflict in request.conflicts"
+                        :key="conflict.requestKey"
+                        :href="`#request-${conflict.requestKey}`"
+                      >
+                        Demande concurrente · {{ conflict.requesterName }}
+                      </a>
+                    </div>
                   </td>
                   <td>
                     <strong>{{ request.roomName }}</strong>
@@ -91,7 +109,14 @@
                   <td>{{ formatDateTime(request.submittedAt) }}</td>
                   <td>{{ request.occurrenceCount }}</td>
                   <td class="request-actions">
-                    <button class="accept-button" type="button" disabled>Accepter</button>
+                    <button
+                      class="accept-button"
+                      type="button"
+                      :disabled="approvingRequestId !== null"
+                      @click="openApprovalConfirmation(request)"
+                    >
+                      Accepter
+                    </button>
                     <button class="refuse-button" type="button" disabled>Refuser</button>
                   </td>
                 </tr>
@@ -100,11 +125,26 @@
           </div>
 
           <div class="request-cards">
-            <article v-for="request in requests" :key="request.id" class="request-card">
+            <article
+              v-for="request in requests"
+              :id="`request-${request.requestKey}`"
+              :key="request.id"
+              class="request-card"
+            >
               <header class="request-card__header">
                 <div>
                   <h2>{{ request.requesterName }}</h2>
                   <p class="requester-role">{{ roleLabels[request.requesterRole] }}</p>
+                  <div v-if="request.conflicts.length" class="request-conflicts">
+                    <span class="conflict-badge">En conflit</span>
+                    <a
+                      v-for="conflict in request.conflicts"
+                      :key="conflict.requestKey"
+                      :href="`#request-${conflict.requestKey}`"
+                    >
+                      Demande concurrente · {{ conflict.requesterName }}
+                    </a>
+                  </div>
                 </div>
                 <span v-if="request.occurrenceCount > 1" class="occurrence-badge">
                   {{ request.occurrenceCount }} occurrences
@@ -136,7 +176,14 @@
                 </div>
               </dl>
               <div class="request-actions">
-                <button class="accept-button" type="button" disabled>Accepter</button>
+                <button
+                  class="accept-button"
+                  type="button"
+                  :disabled="approvingRequestId !== null"
+                  @click="openApprovalConfirmation(request)"
+                >
+                  Accepter
+                </button>
                 <button class="refuse-button" type="button" disabled>Refuser</button>
               </div>
             </article>
@@ -164,13 +211,60 @@
         </template>
       </section>
     </div>
+
+    <div v-if="approvalTarget" class="approval-backdrop" @click.self="closeApprovalConfirmation">
+      <section
+        class="approval-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="approval-dialog-title"
+      >
+        <h2 id="approval-dialog-title">Confirmer l’acceptation</h2>
+        <p>Confirmez-vous l’acceptation de cette demande ?</p>
+        <dl class="approval-details">
+          <div><dt>Demandeur</dt><dd>{{ approvalTarget.requesterName }}</dd></div>
+          <div><dt>Salle</dt><dd>{{ approvalTarget.roomName }} · {{ approvalTarget.building }}</dd></div>
+          <div><dt>Date</dt><dd>{{ formatDate(approvalTarget.debut) }}</dd></div>
+          <div>
+            <dt>Créneau</dt>
+            <dd>{{ formatTime(approvalTarget.debut) }} – {{ formatTime(approvalTarget.fin) }}</dd>
+          </div>
+        </dl>
+        <p v-if="approvalError" class="approval-error" role="alert">{{ approvalError }}</p>
+        <div class="approval-dialog__actions">
+          <button
+            class="filter-reset"
+            type="button"
+            :disabled="approvingRequestId !== null"
+            @click="closeApprovalConfirmation"
+          >
+            Annuler
+          </button>
+          <button
+            class="accept-button"
+            type="button"
+            :disabled="approvingRequestId !== null"
+            @click="approveSelectedRequest"
+          >
+            {{ approvingRequestId ? 'Acceptation…' : 'Confirmer' }}
+          </button>
+        </div>
+      </section>
+    </div>
   </main>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
-import { getPendingRequests, type PendingRequest, type RequesterRole } from '../services/adminRequests'
+import {
+  AdminRequestsError,
+  announcePendingRequestsUpdated,
+  approvePendingRequest,
+  getPendingRequests,
+  type PendingRequest,
+  type RequesterRole,
+} from '../services/adminRequests'
 import { listRooms, type Room } from '../services/rooms'
 
 const roleLabels: Record<RequesterRole, string> = {
@@ -186,6 +280,10 @@ const dateFilter = ref('')
 const roleFilter = ref<RequesterRole | ''>('')
 const loading = ref(true)
 const errorMessage = ref('')
+const successMessage = ref('')
+const approvalTarget = ref<PendingRequest | null>(null)
+const approvalError = ref('')
+const approvingRequestId = ref<string | null>(null)
 const page = ref(1)
 const pagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 0 })
 
@@ -246,6 +344,42 @@ function resetFilters() {
   dateFilter.value = ''
   roleFilter.value = ''
   void loadPage(1)
+}
+
+function openApprovalConfirmation(request: PendingRequest) {
+  approvalTarget.value = request
+  approvalError.value = ''
+}
+
+function closeApprovalConfirmation() {
+  if (approvingRequestId.value !== null) return
+  approvalTarget.value = null
+  approvalError.value = ''
+}
+
+async function approveSelectedRequest() {
+  const request = approvalTarget.value
+  if (!request || approvingRequestId.value !== null) return
+
+  approvingRequestId.value = request.id
+  approvalError.value = ''
+  successMessage.value = ''
+  try {
+    await approvePendingRequest(request.id)
+    approvalTarget.value = null
+    successMessage.value = `La demande de ${request.requesterName} a été acceptée.`
+    announcePendingRequestsUpdated()
+    await loadPage(page.value)
+    if (requests.value.length === 0 && page.value > 1) {
+      await loadPage(page.value - 1)
+    }
+  } catch (error) {
+    approvalError.value = error instanceof AdminRequestsError
+      ? error.message
+      : 'La demande ne peut pas être acceptée pour le moment.'
+  } finally {
+    approvingRequestId.value = null
+  }
 }
 
 onMounted(() => {
@@ -311,6 +445,39 @@ h1 {
   margin: 0;
   color: var(--request-muted);
   font-weight: 600;
+}
+
+.approval-success {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid #a7d6ad;
+  border-radius: 12px;
+  background: #edf8ee;
+  color: #216b2c;
+  font-weight: 600;
+}
+
+.request-conflicts {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+}
+
+.request-conflicts a {
+  color: #9a3e18;
+  text-decoration: underline;
+}
+
+.conflict-badge {
+  display: inline-flex;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fff0e8;
+  color: #9a3e18;
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
 .request-filters {
@@ -472,6 +639,79 @@ h1 {
   opacity: 0.55;
 }
 
+.approval-backdrop {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 30, 25, 0.55);
+}
+
+.approval-dialog {
+  width: min(520px, 100%);
+  padding: 24px;
+  border: 1px solid var(--request-border);
+  border-radius: 18px;
+  background: var(--request-surface);
+  color: var(--request-text);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+}
+
+.approval-dialog h2 {
+  margin: 0 0 10px;
+}
+
+.approval-details {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+}
+
+.approval-details div {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 10px;
+}
+
+.approval-details dt {
+  color: var(--request-muted);
+}
+
+.approval-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.approval-error {
+  color: #a2362d;
+  font-weight: 600;
+}
+
+.approval-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.approval-dialog__actions .accept-button {
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.approval-dialog__actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .request-cards {
   display: none;
 }
@@ -588,28 +828,4 @@ h1 {
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  .pending-requests-page {
-    --page-bg: #111a15;
-    --request-surface: #1d2922;
-    --request-text: #e8eee8;
-    --request-muted: #b6c0b7;
-    --request-border: #39483d;
-  }
-
-  .request-type,
-  .occurrence-badge {
-    background: #263d5e;
-    color: #d3e2ff;
-  }
-
-  .accept-button {
-    color: #9ce0a5;
-  }
-
-  .refuse-button,
-  .state-message--error {
-    color: #ffaaa3;
-  }
-}
 </style>
