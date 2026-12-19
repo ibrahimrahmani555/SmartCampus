@@ -9,6 +9,7 @@ import WeekCalendar from '../views/WeekCalendar.vue'
 import BookingRequestView from '../views/BookingRequestView.vue'
 import MyBookingsView from '../views/MyBookingsView.vue'
 import WeeklySeriesBookingView from '../views/WeeklySeriesBookingView.vue'
+import PendingRequestsView from '../views/PendingRequestsView.vue'
 import { h } from 'vue'
 import { useAuth, type Permission } from '../composables/useAuth'
 
@@ -62,6 +63,12 @@ const router = createRouter({
       name: 'booking-series-new',
       component: WeeklySeriesBookingView,
       meta: { requiresAuth: true, permission: 'bookings:series' as Permission },
+    },
+    {
+      path: '/admin/requests',
+      name: 'admin-pending-requests',
+      component: PendingRequestsView,
+      meta: { requiresAuth: true, permission: 'requests:read' as Permission },
     },
     {
       path: '/access-denied',

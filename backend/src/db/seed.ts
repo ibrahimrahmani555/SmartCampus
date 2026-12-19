@@ -6,16 +6,19 @@ import { hashPassword } from '../auth/passwordService.js'
 
 const testAccounts = [
   {
+    displayName: 'Étudiant de test',
     email: 'student@smartcampus.test',
     passwordEnv: 'SMARTCAMPUS_STUDENT_TEST_PASSWORD',
     role: 'student',
   },
   {
+    displayName: 'Enseignant de test',
     email: 'staff@smartcampus.test',
     passwordEnv: 'SMARTCAMPUS_STAFF_TEST_PASSWORD',
     role: 'staff',
   },
   {
+    displayName: 'Administrateur de test',
     email: 'admin@smartcampus.test',
     passwordEnv: 'SMARTCAMPUS_ADMIN_TEST_PASSWORD',
     role: 'admin',
@@ -174,6 +177,7 @@ async function seedUsers() {
       .onConflictDoUpdate({
         target: users.email,
         set: {
+          displayName: user.displayName,
           passwordHash: user.passwordHash,
           role: user.role,
           status: user.status ?? 'active',
