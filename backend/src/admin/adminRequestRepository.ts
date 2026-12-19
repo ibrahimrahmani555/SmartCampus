@@ -1,8 +1,20 @@
-import { and, asc, count, eq, isNotNull, or, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gt, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db/index.js'
 import { bookings, rooms, users } from '../db/schema.js'
 import type { Role } from '../auth/permissions.js'
+
+export interface PendingRequestConflict {
+  id: string
+  requestKey: string
+  requesterName: string
+  requesterRole: Role
+  roomName: string
+  building: string
+  debut: Date
+  fin: Date
+  isModification: boolean
+}
 
 export interface PendingRequestsQuery {
   roomId?: string
@@ -10,6 +22,69 @@ export interface PendingRequestsQuery {
   role?: Role
   page: number
   pageSize: number
+}
+
+function findConflicts(requestKeys: string[]) {
+  if (requestKeys.length === 0) return Promise.resolve([])
+
+  const candidates = alias(bookings, 'request_candidates')
+  const candidateRooms = alias(rooms, 'candidate_rooms')
+  const candidateProposedRooms = alias(rooms, 'candidate_proposed_rooms')
+  const competitors = alias(bookings, 'request_competitors')
+  const competitorUsers = alias(users, 'competitor_users')
+  const competitorRooms = alias(rooms, 'competitor_rooms')
+  const competitorProposedRooms = alias(rooms, 'competitor_proposed_rooms')
+
+  const candidateKey = sql<string>`coalesce(${candidates.serieId}, ${candidates.id})`
+  const competitorKey = sql<string>`coalesce(${competitors.serieId}, ${competitors.id})`
+  const candidateRoomId = sql<string>`coalesce(${candidateProposedRooms.id}, ${candidateRooms.id})`
+  const competitorRoomId = sql<string>`coalesce(${competitorProposedRooms.id}, ${competitorRooms.id})`
+  const candidateDebut = sql<Date>`coalesce(${candidates.proposedDebut}, ${candidates.debut})`
+  const candidateFin = sql<Date>`coalesce(${candidates.proposedFin}, ${candidates.fin})`
+  const competitorDebut = sql<Date>`coalesce(${competitors.proposedDebut}, ${competitors.debut})`
+    .mapWith((value) => new Date(String(value)))
+  const competitorFin = sql<Date>`coalesce(${competitors.proposedFin}, ${competitors.fin})`
+    .mapWith((value) => new Date(String(value)))
+
+  const conflicts = db
+    .select({
+      requestKey: candidateKey,
+      competitorKey,
+      id: competitors.id,
+      requesterName: sql<string>`coalesce(nullif(${competitorUsers.displayName}, ''), ${competitorUsers.email})`,
+      requesterRole: competitorUsers.role,
+      roomName: sql<string>`coalesce(${competitorProposedRooms.name}, ${competitorRooms.name})`,
+      building: sql<string>`coalesce(${competitorProposedRooms.building}, ${competitorRooms.building})`,
+      debut: competitorDebut,
+      fin: competitorFin,
+      isModification: sql<boolean>`${competitors.proposedRoomId} is not null`,
+    })
+    .from(candidates)
+    .innerJoin(candidateRooms, eq(candidates.roomId, candidateRooms.id))
+    .leftJoin(candidateProposedRooms, eq(candidates.proposedRoomId, candidateProposedRooms.id))
+    .innerJoin(competitors, and(
+      lt(candidateDebut, competitorFin),
+      gt(candidateFin, competitorDebut),
+      ne(candidateKey, competitorKey),
+      or(
+        eq(competitors.statut, 'EN_ATTENTE'),
+        and(eq(competitors.statut, 'APPROUVEE'), isNotNull(competitors.proposedRoomId)),
+      ),
+    ))
+    .innerJoin(competitorUsers, eq(competitors.userId, competitorUsers.id))
+    .innerJoin(competitorRooms, eq(competitors.roomId, competitorRooms.id))
+    .leftJoin(competitorProposedRooms, eq(competitors.proposedRoomId, competitorProposedRooms.id))
+    .where(and(
+      inArray(candidateKey, requestKeys),
+      eq(candidateRoomId, competitorRoomId),
+      or(
+        eq(candidates.statut, 'EN_ATTENTE'),
+        and(eq(candidates.statut, 'APPROUVEE'), isNotNull(candidates.proposedRoomId)),
+      ),
+    ))
+    .orderBy(asc(competitors.id))
+
+  return conflicts
 }
 
 function activeRequestRows() {
@@ -88,6 +163,7 @@ export async function findPendingRequests(filters: PendingRequestsQuery) {
     .with(rows)
     .select({
       id: rows.bookingId,
+      requestKey: rows.requestId,
       requesterName: rows.requesterName,
       requesterRole: rows.requesterRole,
       roomId: rows.roomId,
@@ -106,7 +182,36 @@ export async function findPendingRequests(filters: PendingRequestsQuery) {
     .limit(filters.pageSize)
     .offset((filters.page - 1) * filters.pageSize)
 
-  return { items, total: totalResult.total }
+  const conflicts = await findConflicts([...new Set(items.map((item) => item.requestKey))])
+  const conflictsByRequest = new Map<string, PendingRequestConflict[]>()
+  const seenConflictGroups = new Set<string>()
+
+  for (const conflict of conflicts) {
+    const key = `${conflict.requestKey}:${conflict.competitorKey}`
+    if (seenConflictGroups.has(key)) continue
+    seenConflictGroups.add(key)
+    const requestConflicts = conflictsByRequest.get(conflict.requestKey) ?? []
+    requestConflicts.push({
+      id: conflict.id,
+      requestKey: conflict.competitorKey,
+      requesterName: conflict.requesterName,
+      requesterRole: conflict.requesterRole,
+      roomName: conflict.roomName,
+      building: conflict.building,
+      debut: conflict.debut,
+      fin: conflict.fin,
+      isModification: conflict.isModification,
+    })
+    conflictsByRequest.set(conflict.requestKey, requestConflicts)
+  }
+
+  return {
+    items: items.map((item) => ({
+      ...item,
+      conflicts: conflictsByRequest.get(item.requestKey) ?? [],
+    })),
+    total: totalResult.total,
+  }
 }
 
 export async function countPendingRequests() {

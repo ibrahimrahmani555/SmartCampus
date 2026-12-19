@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getPendingRequestCount, getPendingRequests } from './adminRequests'
+import {
+  AdminRequestsError,
+  approvePendingRequest,
+  getPendingRequestCount,
+  getPendingRequests,
+} from './adminRequests'
 
 const pendingRequest = {
   id: 'request-1',
+  requestKey: 'request-1',
   requesterName: 'Samira',
   requesterRole: 'student' as const,
   roomId: 'room-1',
@@ -14,6 +20,7 @@ const pendingRequest = {
   submittedAt: '2026-12-18T10:00:00.000Z',
   isModification: false,
   occurrenceCount: 1,
+  conflicts: [],
 }
 
 afterEach(() => {
@@ -51,5 +58,25 @@ describe('adminRequests service', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ pendingCount: 4 }))))
 
     await expect(getPendingRequestCount()).resolves.toBe(4)
+  })
+
+  it('sends an approval request and preserves the clear conflict message', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'request-1', statut: 'APPROUVEE' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: 'Ce créneau est déjà réservé par une réservation approuvée.',
+      }), { status: 409 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await approvePendingRequest('request-1')
+    const approvalCall = fetchMock.mock.calls[0]
+    if (!approvalCall) throw new Error('Approval request was not sent.')
+    expect(approvalCall[0]).toBe('/api/admin/requests/request-1/approve')
+    expect(approvalCall[1]).toMatchObject({ method: 'PATCH', credentials: 'include' })
+
+    await expect(approvePendingRequest('request-1')).rejects.toMatchObject({
+      message: 'Ce créneau est déjà réservé par une réservation approuvée.',
+      status: 409,
+    } satisfies Partial<AdminRequestsError>)
   })
 })

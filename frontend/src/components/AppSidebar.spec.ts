@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AppSidebar from './AppSidebar.vue'
 
 const mocks = vi.hoisted(() => ({
   can: vi.fn(),
   getPendingRequestCount: vi.fn(),
+  pendingRequestUpdatedEvent: 'smartcampus:pending-requests-updated',
   logout: vi.fn(),
   push: vi.fn(),
 }))
@@ -14,6 +15,7 @@ vi.mock('../composables/useAuth', () => ({
 }))
 vi.mock('../services/adminRequests', () => ({
   getPendingRequestCount: mocks.getPendingRequestCount,
+  PENDING_REQUESTS_UPDATED_EVENT: mocks.pendingRequestUpdatedEvent,
 }))
 vi.mock('../services/auth', () => ({
   logout: mocks.logout,
@@ -26,6 +28,13 @@ vi.mock('vue-router', async (importOriginal) => {
   }
 })
 
+const mountedWrappers: Array<{ unmount: () => void }> = []
+
+afterEach(() => {
+  mountedWrappers.forEach((wrapper) => wrapper.unmount())
+  mountedWrappers.length = 0
+})
+
 describe('AppSidebar pending request badge', () => {
   beforeEach(() => {
     mocks.can.mockReset().mockReturnValue(false)
@@ -35,13 +44,15 @@ describe('AppSidebar pending request badge', () => {
   })
 
   function mountSidebar() {
-    return mount(AppSidebar, {
+    const wrapper = mount(AppSidebar, {
       global: {
         stubs: {
           RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
         },
       },
     })
+    mountedWrappers.push(wrapper)
+    return wrapper
   }
 
   it('shows the request link and count only to administrators', async () => {
@@ -73,5 +84,18 @@ describe('AppSidebar pending request badge', () => {
       'Le nombre de demandes en attente est indisponible.',
     )
     expect(wrapper.get('.sidebar__badge').text()).toBe('!')
+  })
+
+  it('reloads the pending count after an approval notification', async () => {
+    mocks.can.mockImplementation((permission: string) => permission === 'requests:read')
+    mocks.getPendingRequestCount.mockResolvedValueOnce(4).mockResolvedValueOnce(3)
+
+    const wrapper = mountSidebar()
+    await flushPromises()
+    window.dispatchEvent(new Event(mocks.pendingRequestUpdatedEvent))
+    await flushPromises()
+
+    expect(mocks.getPendingRequestCount).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.sidebar__badge').text()).toBe('3')
   })
 })

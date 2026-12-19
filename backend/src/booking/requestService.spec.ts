@@ -5,6 +5,7 @@ import { db } from '../db/index.js'
 import { bookings, rooms, users } from '../db/schema.js'
 import { BookingConflictError } from './bookingRepository.js'
 import {
+  BOOKING_APPROVED_EVENT,
   REQUEST_APPROVED_EVENT,
   requestEvents,
   type RequestApprovedEvent,
@@ -68,6 +69,8 @@ describe('requestService', () => {
 
   it('approves a pending request and records the administrator and decision time', async () => {
     const request = await createBooking()
+    expect(BOOKING_APPROVED_EVENT).toBe('BookingApproved')
+    expect(REQUEST_APPROVED_EVENT).toBe(BOOKING_APPROVED_EVENT)
     const eventPromise = new Promise<RequestApprovedEvent>((resolve) => {
       requestEvents.once(REQUEST_APPROVED_EVENT, resolve)
     })

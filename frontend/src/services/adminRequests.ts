@@ -1,7 +1,19 @@
 export type RequesterRole = 'student' | 'staff' | 'admin'
 
+export interface PendingRequestConflict {
+  requestKey: string
+  requesterName: string
+  requesterRole: RequesterRole
+  roomName: string
+  building: string
+  debut: string
+  fin: string
+  isModification: boolean
+}
+
 export interface PendingRequest {
   id: string
+  requestKey: string
   requesterName: string
   requesterRole: RequesterRole
   roomId: string
@@ -13,6 +25,7 @@ export interface PendingRequest {
   submittedAt: string
   isModification: boolean
   occurrenceCount: number
+  conflicts: PendingRequestConflict[]
 }
 
 export interface PendingRequestsPage {
@@ -31,6 +44,12 @@ export interface PendingRequestFilters {
   role?: RequesterRole
 }
 
+export const PENDING_REQUESTS_UPDATED_EVENT = 'smartcampus:pending-requests-updated'
+
+export function announcePendingRequestsUpdated() {
+  window.dispatchEvent(new Event(PENDING_REQUESTS_UPDATED_EVENT))
+}
+
 export class AdminRequestsError extends Error {
   constructor(
     message: string,
@@ -42,6 +61,19 @@ export class AdminRequestsError extends Error {
 }
 
 const requestsErrorMessage = 'Les demandes en attente ne peuvent pas être chargées pour le moment.'
+
+function isPendingRequestConflict(value: unknown): value is PendingRequestConflict {
+  if (!value || typeof value !== 'object') return false
+  const conflict = value as Record<string, unknown>
+  return typeof conflict.requestKey === 'string'
+    && typeof conflict.requesterName === 'string'
+    && (conflict.requesterRole === 'student' || conflict.requesterRole === 'staff' || conflict.requesterRole === 'admin')
+    && typeof conflict.roomName === 'string'
+    && typeof conflict.building === 'string'
+    && typeof conflict.debut === 'string'
+    && typeof conflict.fin === 'string'
+    && typeof conflict.isModification === 'boolean'
+}
 
 function isPendingRequest(value: unknown): value is PendingRequest {
   if (!value || typeof value !== 'object') return false
@@ -58,6 +90,8 @@ function isPendingRequest(value: unknown): value is PendingRequest {
     && typeof request.submittedAt === 'string'
     && typeof request.isModification === 'boolean'
     && typeof request.occurrenceCount === 'number'
+    && Array.isArray(request.conflicts)
+    && request.conflicts.every(isPendingRequestConflict)
 }
 
 export async function getPendingRequests(
@@ -103,6 +137,22 @@ export async function getPendingRequests(
   }
 
   return { items: data.items, pagination: data.pagination }
+}
+
+export async function approvePendingRequest(requestId: string): Promise<void> {
+  const response = await fetch(`/api/admin/requests/${encodeURIComponent(requestId)}/approve`, {
+    method: 'PATCH',
+    credentials: 'include',
+  })
+  const data = (await response.json()) as { message?: string }
+  if (!response.ok) {
+    const message = response.status === 401
+      ? 'Votre session a expiré. Connectez-vous de nouveau.'
+      : response.status === 403
+        ? 'Accès refusé.'
+        : data.message ?? 'La demande ne peut pas être acceptée pour le moment.'
+    throw new AdminRequestsError(message, response.status)
+  }
 }
 
 export async function getPendingRequestCount(): Promise<number> {

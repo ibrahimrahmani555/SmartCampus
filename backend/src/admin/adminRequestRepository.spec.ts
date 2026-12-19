@@ -158,6 +158,38 @@ describe('adminRequestRepository', () => {
     })
   })
 
+  it('marks overlapping requests as conflicts but excludes adjacent and different-room slots', async () => {
+    const first = await createBooking(studentId, roomAId)
+    const overlapping = await createBooking(staffId, roomAId, {
+      debut: new Date('2027-01-20T10:30:00.000Z'),
+      fin: new Date('2027-01-20T11:30:00.000Z'),
+    })
+    const adjacent = await createBooking(studentId, roomAId, {
+      debut: new Date('2027-01-20T11:30:00.000Z'),
+      fin: new Date('2027-01-20T12:30:00.000Z'),
+    })
+    const differentRoom = await createBooking(staffId, roomBId)
+    const proposedModification = await createBooking(studentId, roomBId, {
+      statut: 'APPROUVEE',
+      proposedRoomId: roomAId,
+      proposedDebut: new Date('2027-01-20T10:15:00.000Z'),
+      proposedFin: new Date('2027-01-20T10:45:00.000Z'),
+      proposedMotif: 'Créneau modifié',
+    })
+
+    const result = await adminRequestRepository.findPendingRequests(query)
+    const conflictsForFirst = result.items.find((item) => item.id === first.id)?.conflicts ?? []
+
+    expect(conflictsForFirst.map((conflict) => conflict.requestKey)).toEqual(
+      expect.arrayContaining([overlapping.id, proposedModification.id]),
+    )
+    expect(conflictsForFirst).toHaveLength(2)
+    expect(result.items.find((item) => item.id === adjacent.id)?.conflicts).toEqual([])
+    expect(result.items.find((item) => item.id === differentRoom.id)?.conflicts).toEqual([])
+    expect(conflictsForFirst.find((conflict) => conflict.requestKey === proposedModification.id))
+      .toMatchObject({ isModification: true, roomName: 'Room A' })
+  })
+
   it('uses the requester email when no display name is available', async () => {
     const request = await createBooking(studentId, roomAId)
     const [student] = await db.select({ email: users.email }).from(users).where(eq(users.id, studentId))

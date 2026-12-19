@@ -59,10 +59,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
-import { getPendingRequestCount } from '../services/adminRequests'
+import {
+  getPendingRequestCount,
+  PENDING_REQUESTS_UPDATED_EVENT,
+} from '../services/adminRequests'
 import { logout } from '../services/auth'
 
 const router = useRouter()
@@ -70,6 +73,16 @@ const auth = useAuth()
 const menuOpen = ref(false)
 const pendingRequestCount = ref<number | null>(null)
 const countUnavailable = ref(false)
+
+async function refreshPendingRequestCount() {
+  try {
+    pendingRequestCount.value = await getPendingRequestCount()
+    countUnavailable.value = false
+  } catch {
+    pendingRequestCount.value = null
+    countUnavailable.value = true
+  }
+}
 
 async function signOut() {
   try {
@@ -79,13 +92,14 @@ async function signOut() {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   if (!auth.can('requests:read')) return
-  try {
-    pendingRequestCount.value = await getPendingRequestCount()
-  } catch {
-    countUnavailable.value = true
-  }
+  window.addEventListener(PENDING_REQUESTS_UPDATED_EVENT, refreshPendingRequestCount)
+  void refreshPendingRequestCount()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener(PENDING_REQUESTS_UPDATED_EVENT, refreshPendingRequestCount)
 })
 </script>
 
