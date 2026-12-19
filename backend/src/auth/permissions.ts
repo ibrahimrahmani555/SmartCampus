@@ -8,11 +8,12 @@ export type Permission =
   | 'favorites:manage'
   | 'rooms:manage'
   | 'bookings:series'
+  | 'requests:read'
 
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   student: ['rooms:read', 'availability:read', 'favorites:manage'],
   staff: ['rooms:read', 'availability:read', 'favorites:manage', 'bookings:series'],
-  admin: ['rooms:read', 'availability:read', 'favorites:manage', 'rooms:manage'],
+  admin: ['rooms:read', 'availability:read', 'favorites:manage', 'rooms:manage', 'requests:read'],
 }
 
 export function can(role: Role, permission: Permission): boolean {
@@ -28,6 +29,21 @@ export function requirePermission(permission: Permission): MiddlewareHandler<{
       return c.json({ code: 'UNAUTHENTICATED', message: 'Veuillez vous connecter.' }, 401)
     }
     if (!can(user.role, permission)) {
+      return c.json({ code: 'FORBIDDEN', message: 'Accès refusé.' }, 403)
+    }
+    await next()
+  }
+}
+
+export function requireRole(role: Role): MiddlewareHandler<{
+  Variables: { user: AuthUser }
+}> {
+  return async (c, next) => {
+    const user = c.get('user')
+    if (!user) {
+      return c.json({ code: 'UNAUTHENTICATED', message: 'Veuillez vous connecter.' }, 401)
+    }
+    if (user.role !== role) {
       return c.json({ code: 'FORBIDDEN', message: 'Accès refusé.' }, 403)
     }
     await next()
