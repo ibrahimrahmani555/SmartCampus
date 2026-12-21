@@ -1,5 +1,14 @@
+
 pipeline {
     agent any
+
+    tools {
+        nodejs 'NodeJS-24'
+    }
+
+    options {
+        skipDefaultCheckout()
+    }
 
     stages {
         stage('Checkout') {
@@ -10,6 +19,9 @@ pipeline {
 
         stage('Build') {
             steps {
+                sh 'node --version'
+                sh 'npm --version'
+
                 dir('backend') {
                     sh 'npm ci'
                     sh 'npm run build'
