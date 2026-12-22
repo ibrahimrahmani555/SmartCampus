@@ -8,6 +8,7 @@ pipeline {
 
     options {
         skipDefaultCheckout()
+        disableConcurrentBuilds()
     }
 
     stages {
@@ -30,8 +31,15 @@ pipeline {
         }
 
         stage('Test') {
+            environment {
+                DATABASE_URL = credentials('smartcampus-ci-database-url')
+                NODE_ENV = 'test'
+                MAIL_SENDER = 'development'
+            }
+
             steps {
                 dir('backend') {
+                    sh 'npm run db:migrate'
                     sh 'npm test'
                 }
             }
