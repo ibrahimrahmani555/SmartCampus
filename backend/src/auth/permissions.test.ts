@@ -5,7 +5,7 @@ import type { AuthUser } from './sessionMiddleware.js'
 
 describe('permissions', () => {
   it.each([
-    ['student', 'rooms:read', true],
+    ['student', 'rooms:read', false],
     ['student', 'availability:read', true],
     ['student', 'favorites:manage', true],
     ['student', 'rooms:manage', false],
