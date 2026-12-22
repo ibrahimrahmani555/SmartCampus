@@ -14,14 +14,21 @@ vi.mock('../services/bookings', async (importOriginal) => {
 vi.mock('../services/bookingSeries', () => ({ cancelWeeklySeries: mocks.cancelWeeklySeries }))
 vi.mock('../components/AppSidebar.vue', () => ({ default: { template: '<aside />' } }))
 
+function dateOffset(days: number, hour: number) {
+  const date = new Date()
+  date.setUTCDate(date.getUTCDate() + days)
+  date.setUTCHours(hour, 0, 0, 0)
+  return date.toISOString()
+}
+
 const bookings = [
   {
     id: 'booking-pending',
     roomId: 'room-1',
     roomName: 'Salle Atlas',
     building: 'Bâtiment A',
-    debut: '2026-12-20T09:00:00.000Z',
-    fin: '2026-12-20T10:00:00.000Z',
+    debut: dateOffset(2, 9),
+    fin: dateOffset(2, 10),
     motif: 'Révision',
     statut: 'EN_ATTENTE' as const,
     motifRefus: null,
@@ -39,8 +46,8 @@ const bookings = [
     roomId: 'room-2',
     roomName: 'Salle Cèdre',
     building: 'Bâtiment B',
-    debut: '2026-12-19T13:00:00.000Z',
-    fin: '2026-12-19T14:00:00.000Z',
+    debut: dateOffset(1, 13),
+    fin: dateOffset(1, 14),
     motif: 'Atelier',
     statut: 'REFUSEE' as const,
     motifRefus: 'Salle indisponible',
@@ -58,8 +65,8 @@ const bookings = [
     roomId: 'room-3',
     roomName: 'Amphi Lumière',
     building: 'Bâtiment A',
-    debut: '2026-12-21T09:00:00.000Z',
-    fin: '2026-12-21T10:00:00.000Z',
+    debut: dateOffset(3, 9),
+    fin: dateOffset(3, 10),
     motif: 'Cours',
     statut: 'APPROUVEE' as const,
     motifRefus: null,
@@ -67,8 +74,8 @@ const bookings = [
     proposedRoomId: 'room-1',
     proposedRoomName: 'Salle Atlas',
     proposedBuilding: 'Bâtiment A',
-    proposedDebut: '2026-12-22T09:00:00.000Z',
-    proposedFin: '2026-12-22T10:00:00.000Z',
+    proposedDebut: dateOffset(4, 9),
+    proposedFin: dateOffset(4, 10),
     proposedMotif: 'Cours déplacé',
     createdAt: '2026-12-18T10:00:00.000Z',
   },
@@ -77,8 +84,8 @@ const bookings = [
     roomId: 'room-4',
     roomName: 'Salle Delta',
     building: 'Bâtiment B',
-    debut: '2026-12-18T09:00:00.000Z',
-    fin: '2026-12-18T10:00:00.000Z',
+    debut: dateOffset(-1, 9),
+    fin: dateOffset(-1, 10),
     motif: 'Atelier',
     statut: 'ANNULEE' as const,
     motifRefus: null,
@@ -149,6 +156,22 @@ describe('MyBookingsView', () => {
     expect(wrapper.text()).toContain('Salle indisponible')
     expect(wrapper.text()).toContain('Modification en attente')
     expect(wrapper.text()).toContain('Cours déplacé')
+  })
+
+  it('renders a refusal reason as text rather than interpreting it as HTML', async () => {
+    const unsafeReason = '<img src=x onerror=alert(1)>'
+    const refusedBooking = bookings.find(
+      (booking): booking is Extract<typeof bookings[number], { statut: 'REFUSEE' }> => booking.statut === 'REFUSEE',
+    )
+    if (!refusedBooking) throw new Error('Refused booking fixture was not found.')
+    mocks.getMyBookings.mockResolvedValue(pageResult([
+      { ...refusedBooking, motifRefus: unsafeReason },
+    ]))
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('.refusal-reason').text()).toBe(unsafeReason)
+    expect(wrapper.find('.refusal-reason img').exists()).toBe(false)
   })
 
   it('loads the next page and displays page metadata', async () => {

@@ -4,6 +4,7 @@ import {
   approvePendingRequest,
   getPendingRequestCount,
   getPendingRequests,
+  rejectPendingRequest,
 } from './adminRequests'
 
 const pendingRequest = {
@@ -77,6 +78,31 @@ describe('adminRequests service', () => {
     await expect(approvePendingRequest('request-1')).rejects.toMatchObject({
       message: 'Ce créneau est déjà réservé par une réservation approuvée.',
       status: 409,
+    } satisfies Partial<AdminRequestsError>)
+  })
+
+  it('sends a trimmed rejection reason and preserves validation errors', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'request-1', statut: 'REFUSEE' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: 'Le motif du refus doit contenir au moins 5 caractères.',
+      }), { status: 422 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await rejectPendingRequest('request-1', '  Salle indisponible  ')
+    const rejectionCall = fetchMock.mock.calls[0]
+    if (!rejectionCall) throw new Error('Rejection request was not sent.')
+    expect(rejectionCall[0]).toBe('/api/admin/requests/request-1/reject')
+    expect(rejectionCall[1]).toMatchObject({
+      method: 'PATCH',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ motif: 'Salle indisponible' }),
+    })
+
+    await expect(rejectPendingRequest('request-1', 'ab')).rejects.toMatchObject({
+      message: 'Le motif du refus doit contenir au moins 5 caractères.',
+      status: 422,
     } satisfies Partial<AdminRequestsError>)
   })
 })

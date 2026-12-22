@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
     AdminRequestsError: MockAdminRequestsError,
     getPendingRequests: vi.fn(),
     approvePendingRequest: vi.fn(),
+    rejectPendingRequest: vi.fn(),
     announcePendingRequestsUpdated: vi.fn(),
     listRooms: vi.fn(),
   }
@@ -22,6 +23,7 @@ vi.mock('../services/adminRequests', () => ({
   announcePendingRequestsUpdated: mocks.announcePendingRequestsUpdated,
   approvePendingRequest: mocks.approvePendingRequest,
   getPendingRequests: mocks.getPendingRequests,
+  rejectPendingRequest: mocks.rejectPendingRequest,
 }))
 vi.mock('../services/rooms', () => ({
   listRooms: mocks.listRooms,
@@ -65,6 +67,7 @@ describe('PendingRequestsView', () => {
   beforeEach(() => {
     mocks.getPendingRequests.mockReset().mockResolvedValue(pageResult())
     mocks.approvePendingRequest.mockReset().mockResolvedValue(undefined)
+    mocks.rejectPendingRequest.mockReset().mockResolvedValue(undefined)
     mocks.announcePendingRequestsUpdated.mockReset()
     mocks.listRooms.mockReset().mockResolvedValue([
       { id: 'room-1', name: 'Salle Atlas', building: 'Bâtiment A' },
@@ -81,7 +84,7 @@ describe('PendingRequestsView', () => {
     })
   }
 
-  it('shows conflicts and keeps only refusal disabled', async () => {
+  it('shows conflicts and enables both decision actions', async () => {
     const wrapper = mountPage()
     await flushPromises()
 
@@ -93,7 +96,7 @@ describe('PendingRequestsView', () => {
     expect(wrapper.findAll('button').filter((button) => button.text() === 'Accepter')
       .every((button) => button.attributes('disabled') === undefined)).toBe(true)
     expect(wrapper.findAll('button').filter((button) => button.text() === 'Refuser')
-      .every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+      .every((button) => button.attributes('disabled') === undefined)).toBe(true)
   })
 
   it('confirms approval, removes the request, and refreshes the menu count', async () => {
@@ -126,6 +129,51 @@ describe('PendingRequestsView', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain(
       'Ce créneau est déjà réservé par une réservation approuvée.',
     )
+  })
+
+  it('requires at least five trimmed characters and removes a rejected request', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    mocks.getPendingRequests.mockResolvedValue(pageResult([]))
+
+    await wrapper.get('.requests-table-wrap .refuse-button').trigger('click')
+    const dialog = wrapper.get('[role="dialog"]')
+    const confirmButton = dialog.get('button.refuse-button')
+    expect(confirmButton.attributes('disabled')).toBeDefined()
+
+    await dialog.get('textarea').setValue('  ab  ')
+    expect(dialog.text()).toContain('2 / 5 caractères minimum')
+    expect(dialog.get('[role="alert"]').text()).toContain('au moins 5 caractères')
+    expect(confirmButton.attributes('disabled')).toBeDefined()
+
+    await dialog.get('textarea').setValue('  Salle indisponible  ')
+    expect(dialog.text()).toContain('18 / 5 caractères minimum')
+    expect(dialog.find('[role="alert"]').exists()).toBe(false)
+    expect(confirmButton.attributes('disabled')).toBeUndefined()
+    await confirmButton.trigger('click')
+    await flushPromises()
+
+    expect(mocks.rejectPendingRequest).toHaveBeenCalledWith('request-1', '  Salle indisponible  ')
+    expect(mocks.announcePendingRequestsUpdated).toHaveBeenCalledOnce()
+    expect(wrapper.text()).toContain('La demande de Samira Étudiante a été refusée.')
+    expect(wrapper.text()).toContain('Aucune demande en attente')
+  })
+
+  it('shows a rejection API error in the dialog and keeps the reason', async () => {
+    mocks.rejectPendingRequest.mockRejectedValue(
+      new mocks.AdminRequestsError('Cette demande a déjà été traitée.'),
+    )
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await wrapper.get('.requests-table-wrap .refuse-button').trigger('click')
+    const dialog = wrapper.get('[role="dialog"]')
+    await dialog.get('textarea').setValue('Salle indisponible')
+    await dialog.get('button.refuse-button').trigger('click')
+    await flushPromises()
+
+    expect(dialog.get('[role="alert"]').text()).toContain('Cette demande a déjà été traitée.')
+    expect((dialog.get('textarea').element as HTMLTextAreaElement).value).toBe('Salle indisponible')
   })
 
   it('combines selected filters and resets them', async () => {

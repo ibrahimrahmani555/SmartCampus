@@ -7,9 +7,11 @@ const mocks = vi.hoisted(() => ({
   findPendingRequests: vi.fn(),
   countPendingRequests: vi.fn(),
   approve: vi.fn(),
+  reject: vi.fn(),
   RequestAdministratorRequiredError: class RequestAdministratorRequiredError extends Error {},
   RequestAlreadyProcessedError: class RequestAlreadyProcessedError extends Error {},
   RequestNotFoundError: class RequestNotFoundError extends Error {},
+  RequestRejectionReasonRequiredError: class RequestRejectionReasonRequiredError extends Error {},
 }))
 
 vi.mock('../auth/sessionRepository.js', () => ({
@@ -26,6 +28,8 @@ vi.mock('../booking/requestService.js', () => ({
   RequestAdministratorRequiredError: mocks.RequestAdministratorRequiredError,
   RequestAlreadyProcessedError: mocks.RequestAlreadyProcessedError,
   RequestNotFoundError: mocks.RequestNotFoundError,
+  RequestRejectionReasonRequiredError: mocks.RequestRejectionReasonRequiredError,
+  reject: mocks.reject,
 }))
 
 import app from '../index.js'
@@ -52,6 +56,11 @@ describe('GET /api/admin/requests', () => {
     })
     mocks.countPendingRequests.mockReset().mockResolvedValue(1)
     mocks.approve.mockReset().mockResolvedValue({ id: roomId, statut: 'APPROUVEE' })
+    mocks.reject.mockReset().mockResolvedValue({
+      id: roomId,
+      statut: 'REFUSEE',
+      motifRefus: 'Salle indisponible',
+    })
   })
 
   it('returns 401 when no user is authenticated', async () => {
@@ -170,5 +179,82 @@ describe('GET /api/admin/requests', () => {
       code: 'REQUEST_ALREADY_PROCESSED',
       message: 'Cette demande a déjà été traitée.',
     })
+  })
+
+  it('rejects a request using the authenticated administrator and trimmed reason', async () => {
+    const response = await app.request(`/api/admin/requests/${roomId}/reject`, {
+      method: 'PATCH',
+      headers: {
+        cookie: 'smartcampus_session=session-1',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ motif: '  Salle indisponible  ' }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ id: roomId, statut: 'REFUSEE' })
+    expect(mocks.reject).toHaveBeenCalledWith(roomId, 'admin-id', 'Salle indisponible')
+  })
+
+  it.each([
+    ['missing reason', {}],
+    ['blank reason', { motif: '     ' }],
+    ['reason shorter than five trimmed characters', { motif: ' ab  ' }],
+  ])('returns 422 for a %s', async (_label, body) => {
+    const response = await app.request(`/api/admin/requests/${roomId}/reject`, {
+      method: 'PATCH',
+      headers: {
+        cookie: 'smartcampus_session=session-1',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    })
+
+    expect(response.status).toBe(422)
+    expect(await response.json()).toMatchObject({
+      code: 'INVALID_REJECTION_REASON',
+      message: 'Le motif du refus doit contenir au moins 5 caractères.',
+    })
+    expect(mocks.reject).not.toHaveBeenCalled()
+  })
+
+  it('returns 409 when the request was already treated', async () => {
+    mocks.reject.mockRejectedValue(new mocks.RequestAlreadyProcessedError('Cette demande a déjà été traitée.'))
+    const response = await app.request(`/api/admin/requests/${roomId}/reject`, {
+      method: 'PATCH',
+      headers: {
+        cookie: 'smartcampus_session=session-1',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ motif: 'Salle indisponible' }),
+    })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({
+      code: 'REQUEST_ALREADY_PROCESSED',
+      message: 'Cette demande a déjà été traitée.',
+    })
+  })
+
+  it('requires an authenticated administrator to reject requests', async () => {
+    mocks.findWithUser.mockResolvedValue(undefined)
+    const unauthenticated = await app.request(`/api/admin/requests/${roomId}/reject`, { method: 'PATCH' })
+    expect(unauthenticated.status).toBe(401)
+    expect(mocks.reject).not.toHaveBeenCalled()
+
+    mocks.findWithUser.mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: 'student-id', email: 'student@campus.test', role: 'student', status: 'active' },
+    })
+    const forbidden = await app.request(`/api/admin/requests/${roomId}/reject`, {
+      method: 'PATCH',
+      headers: {
+        cookie: 'smartcampus_session=session-1',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ motif: 'Salle indisponible' }),
+    })
+    expect(forbidden.status).toBe(403)
+    expect(mocks.reject).not.toHaveBeenCalled()
   })
 })

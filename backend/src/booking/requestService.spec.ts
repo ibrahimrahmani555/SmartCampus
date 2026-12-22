@@ -104,6 +104,7 @@ describe('requestService', () => {
     })
     await expect(reject(request.id, adminId, 'Autre motif')).rejects.toBeInstanceOf(RequestAlreadyProcessedError)
     await expect(reject(request.id, adminId, '   ')).rejects.toBeInstanceOf(RequestRejectionReasonRequiredError)
+    await expect(reject(request.id, adminId, '  ab  ')).rejects.toBeInstanceOf(RequestRejectionReasonRequiredError)
   })
 
   it.each(['APPROUVEE', 'REFUSEE', 'ANNULEE'] as const)(

@@ -112,12 +112,19 @@
                     <button
                       class="accept-button"
                       type="button"
-                      :disabled="approvingRequestId !== null"
+                      :disabled="processingRequestId !== null"
                       @click="openApprovalConfirmation(request)"
                     >
                       Accepter
                     </button>
-                    <button class="refuse-button" type="button" disabled>Refuser</button>
+                    <button
+                      class="refuse-button"
+                      type="button"
+                      :disabled="processingRequestId !== null"
+                      @click="openRejectionDialog(request)"
+                    >
+                      Refuser
+                    </button>
                   </td>
                 </tr>
               </tbody>
@@ -179,12 +186,19 @@
                 <button
                   class="accept-button"
                   type="button"
-                  :disabled="approvingRequestId !== null"
+                  :disabled="processingRequestId !== null"
                   @click="openApprovalConfirmation(request)"
                 >
                   Accepter
                 </button>
-                <button class="refuse-button" type="button" disabled>Refuser</button>
+                <button
+                  class="refuse-button"
+                  type="button"
+                  :disabled="processingRequestId !== null"
+                  @click="openRejectionDialog(request)"
+                >
+                  Refuser
+                </button>
               </div>
             </article>
           </div>
@@ -212,6 +226,58 @@
       </section>
     </div>
 
+    <div v-if="rejectionTarget" class="approval-backdrop" @click.self="closeRejectionDialog">
+      <section
+        class="approval-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rejection-dialog-title"
+      >
+        <h2 id="rejection-dialog-title">Refuser la demande</h2>
+        <p>
+          Indiquez la raison du refus pour {{ rejectionTarget.requesterName }}.
+        </p>
+        <label class="rejection-reason-field">
+          Motif du refus
+          <textarea
+            v-model="rejectionReason"
+            rows="4"
+            aria-describedby="rejection-reason-count rejection-reason-error"
+            :aria-invalid="Boolean(rejectionError || rejectionReason.trim().length > 0 && !isRejectionReasonValid)"
+          />
+        </label>
+        <p id="rejection-reason-count" class="rejection-reason-count" aria-live="polite">
+          {{ rejectionReason.trim().length }} / 5 caractères minimum
+        </p>
+        <p
+          v-if="rejectionError || rejectionReason.trim().length > 0 && !isRejectionReasonValid"
+          id="rejection-reason-error"
+          class="approval-error"
+          role="alert"
+        >
+          {{ rejectionError || 'Le motif doit contenir au moins 5 caractères.' }}
+        </p>
+        <div class="approval-dialog__actions">
+          <button
+            class="filter-reset"
+            type="button"
+            :disabled="processingRequestId !== null"
+            @click="closeRejectionDialog"
+          >
+            Annuler
+          </button>
+          <button
+            class="refuse-button"
+            type="button"
+            :disabled="!isRejectionReasonValid || processingRequestId !== null"
+            @click="rejectSelectedRequest"
+          >
+            {{ processingRequestId ? 'Refus…' : 'Confirmer le refus' }}
+          </button>
+        </div>
+      </section>
+    </div>
+
     <div v-if="approvalTarget" class="approval-backdrop" @click.self="closeApprovalConfirmation">
       <section
         class="approval-dialog"
@@ -235,7 +301,7 @@
           <button
             class="filter-reset"
             type="button"
-            :disabled="approvingRequestId !== null"
+            :disabled="processingRequestId !== null"
             @click="closeApprovalConfirmation"
           >
             Annuler
@@ -243,10 +309,10 @@
           <button
             class="accept-button"
             type="button"
-            :disabled="approvingRequestId !== null"
+            :disabled="processingRequestId !== null"
             @click="approveSelectedRequest"
           >
-            {{ approvingRequestId ? 'Acceptation…' : 'Confirmer' }}
+            {{ processingRequestId ? 'Acceptation…' : 'Confirmer' }}
           </button>
         </div>
       </section>
@@ -255,13 +321,14 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
 import {
   AdminRequestsError,
   announcePendingRequestsUpdated,
   approvePendingRequest,
   getPendingRequests,
+  rejectPendingRequest,
   type PendingRequest,
   type RequesterRole,
 } from '../services/adminRequests'
@@ -283,9 +350,13 @@ const errorMessage = ref('')
 const successMessage = ref('')
 const approvalTarget = ref<PendingRequest | null>(null)
 const approvalError = ref('')
-const approvingRequestId = ref<string | null>(null)
+const rejectionTarget = ref<PendingRequest | null>(null)
+const rejectionReason = ref('')
+const rejectionError = ref('')
+const processingRequestId = ref<string | null>(null)
 const page = ref(1)
 const pagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 0 })
+const isRejectionReasonValid = computed(() => rejectionReason.value.trim().length >= 5)
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('fr-FR', {
@@ -352,16 +423,29 @@ function openApprovalConfirmation(request: PendingRequest) {
 }
 
 function closeApprovalConfirmation() {
-  if (approvingRequestId.value !== null) return
+  if (processingRequestId.value !== null) return
   approvalTarget.value = null
   approvalError.value = ''
 }
 
+function openRejectionDialog(request: PendingRequest) {
+  rejectionTarget.value = request
+  rejectionReason.value = ''
+  rejectionError.value = ''
+}
+
+function closeRejectionDialog() {
+  if (processingRequestId.value !== null) return
+  rejectionTarget.value = null
+  rejectionReason.value = ''
+  rejectionError.value = ''
+}
+
 async function approveSelectedRequest() {
   const request = approvalTarget.value
-  if (!request || approvingRequestId.value !== null) return
+  if (!request || processingRequestId.value !== null) return
 
-  approvingRequestId.value = request.id
+  processingRequestId.value = request.id
   approvalError.value = ''
   successMessage.value = ''
   try {
@@ -378,7 +462,33 @@ async function approveSelectedRequest() {
       ? error.message
       : 'La demande ne peut pas être acceptée pour le moment.'
   } finally {
-    approvingRequestId.value = null
+    processingRequestId.value = null
+  }
+}
+
+async function rejectSelectedRequest() {
+  const request = rejectionTarget.value
+  if (!request || !isRejectionReasonValid.value || processingRequestId.value !== null) return
+
+  processingRequestId.value = request.id
+  rejectionError.value = ''
+  successMessage.value = ''
+  try {
+    await rejectPendingRequest(request.id, rejectionReason.value)
+    rejectionTarget.value = null
+    rejectionReason.value = ''
+    successMessage.value = `La demande de ${request.requesterName} a été refusée.`
+    announcePendingRequestsUpdated()
+    await loadPage(page.value)
+    if (requests.value.length === 0 && page.value > 1) {
+      await loadPage(page.value - 1)
+    }
+  } catch (error) {
+    rejectionError.value = error instanceof AdminRequestsError
+      ? error.message
+      : 'La demande ne peut pas être refusée pour le moment.'
+  } finally {
+    processingRequestId.value = null
   }
 }
 
@@ -705,6 +815,47 @@ h1 {
   cursor: pointer;
   font: inherit;
   font-weight: 600;
+}
+
+.approval-dialog__actions .refuse-button {
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.rejection-reason-field {
+  display: grid;
+  gap: 7px;
+  margin-top: 18px;
+  font-weight: 600;
+}
+
+.rejection-reason-field textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 10px 12px;
+  border: 1px solid var(--request-border);
+  border-radius: 10px;
+  background: var(--page-bg);
+  color: var(--request-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.rejection-reason-field textarea[aria-invalid="true"] {
+  border-color: #a2362d;
+}
+
+.rejection-reason-count {
+  margin: 6px 0 0;
+  color: var(--request-muted);
+  font-size: 0.82rem;
+  text-align: end;
 }
 
 .approval-dialog__actions button:disabled {
