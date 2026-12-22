@@ -97,7 +97,10 @@ describe('adminRequestRepository', () => {
     const result = await adminRequestRepository.findPendingRequests({ ...query, roomId: roomAId })
 
     expect(result.items).toHaveLength(2)
-    expect(result.items[0].submittedAt).toEqual(new Date('2026-12-02T10:00:00.000Z'))
+    expect(result.items.map((item) => item.submittedAt)).toEqual([
+      new Date('2026-12-02T10:00:00.000Z'),
+      new Date('2026-12-03T10:00:00.000Z'),
+    ])
     const series = result.items.find((item) => item.id === firstOccurrence.id || item.id === secondOccurrence.id)
     expect(series).toMatchObject({
       requesterName: 'Samira Étudiante',
@@ -113,14 +116,29 @@ describe('adminRequestRepository', () => {
       debut: new Date('2027-01-20T10:00:00.000Z'),
       fin: new Date('2027-01-20T11:00:00.000Z'),
     })
-    await createBooking(staffId, roomAId, {
+    const sameRoomOtherDate = await createBooking(staffId, roomAId, {
       debut: new Date('2027-01-21T10:00:00.000Z'),
       fin: new Date('2027-01-21T11:00:00.000Z'),
     })
-    await createBooking(studentId, roomBId, {
+    const sameDateOtherRoom = await createBooking(studentId, roomBId, {
       debut: new Date('2027-01-20T12:00:00.000Z'),
       fin: new Date('2027-01-20T13:00:00.000Z'),
     })
+
+    const byRoom = await adminRequestRepository.findPendingRequests({ ...query, roomId: roomAId })
+    expect(byRoom.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining([match.id, sameRoomOtherDate.id]),
+    )
+
+    const byDate = await adminRequestRepository.findPendingRequests({ ...query, date: '2027-01-20' })
+    expect(byDate.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining([match.id, sameDateOtherRoom.id]),
+    )
+
+    const byRole = await adminRequestRepository.findPendingRequests({ ...query, role: 'student' })
+    expect(byRole.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining([match.id, sameDateOtherRoom.id]),
+    )
 
     const result = await adminRequestRepository.findPendingRequests({
       ...query,

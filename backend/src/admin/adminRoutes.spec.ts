@@ -148,6 +148,17 @@ describe('GET /api/admin/requests', () => {
     })
     expect(forbidden.status).toBe(403)
     expect(mocks.approve).not.toHaveBeenCalled()
+
+    mocks.findWithUser.mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: 'staff-id', email: 'staff@campus.test', role: 'staff', status: 'active' },
+    })
+    const staffForbidden = await app.request(`/api/admin/requests/${roomId}/approve`, {
+      method: 'PATCH',
+      headers: { cookie: 'smartcampus_session=session-1' },
+    })
+    expect(staffForbidden.status).toBe(403)
+    expect(mocks.approve).not.toHaveBeenCalled()
   })
 
   it('returns a clear conflict when the slot is already approved', async () => {
