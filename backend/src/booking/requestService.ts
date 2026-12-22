@@ -29,7 +29,7 @@ export class RequestAdministratorRequiredError extends Error {
 
 export class RequestRejectionReasonRequiredError extends Error {
   constructor() {
-    super('Veuillez indiquer le motif du refus.')
+    super('Le motif du refus doit contenir au moins 5 caractères.')
     this.name = 'RequestRejectionReasonRequiredError'
   }
 }
@@ -170,7 +170,7 @@ export async function approve(bookingId: string, adminId: string) {
 
 export async function reject(bookingId: string, adminId: string, motif: string) {
   const normalizedMotif = motif.trim()
-  if (!normalizedMotif) throw new RequestRejectionReasonRequiredError()
+  if (normalizedMotif.length < 5) throw new RequestRejectionReasonRequiredError()
 
   return db.transaction(async (tx) => {
     await assertAdministrator(tx, adminId)

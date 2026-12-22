@@ -155,6 +155,24 @@ export async function approvePendingRequest(requestId: string): Promise<void> {
   }
 }
 
+export async function rejectPendingRequest(requestId: string, motif: string): Promise<void> {
+  const response = await fetch(`/api/admin/requests/${encodeURIComponent(requestId)}/reject`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ motif: motif.trim() }),
+  })
+  const data = (await response.json()) as { message?: string }
+  if (!response.ok) {
+    const message = response.status === 401
+      ? 'Votre session a expiré. Connectez-vous de nouveau.'
+      : response.status === 403
+        ? 'Accès refusé.'
+        : data.message ?? 'La demande ne peut pas être refusée pour le moment.'
+    throw new AdminRequestsError(message, response.status)
+  }
+}
+
 export async function getPendingRequestCount(): Promise<number> {
   const response = await fetch('/api/admin/requests/count', { credentials: 'include' })
   const data = (await response.json()) as { pendingCount?: number; message?: string }

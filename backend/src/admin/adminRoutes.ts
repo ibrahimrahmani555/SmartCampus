@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { requireRole } from '../auth/permissions.js'
 import { requireSession, type AuthUser } from '../auth/sessionMiddleware.js'
@@ -7,7 +7,9 @@ import {
   RequestAdministratorRequiredError,
   RequestAlreadyProcessedError,
   RequestNotFoundError,
+  RequestRejectionReasonRequiredError,
   approve,
+  reject,
 } from '../booking/requestService.js'
 import * as adminRequestRepository from './adminRequestRepository.js'
 
@@ -28,10 +30,21 @@ const requestsQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(50).default(10),
 })
 
+const rejectionBodySchema = z.object({
+  motif: z.string().trim().min(5, 'Le motif du refus doit contenir au moins 5 caractères.'),
+})
+
 export const adminRoutes = new Hono<{ Variables: { user: AuthUser } }>()
 
 adminRoutes.use('*', requireSession)
 adminRoutes.use('*', requireRole('admin'))
+
+function invalidRejectionReason(c: Context<{ Variables: { user: AuthUser } }>) {
+  return c.json({
+    code: 'INVALID_REJECTION_REASON',
+    message: 'Le motif du refus doit contenir au moins 5 caractères.',
+  }, 422)
+}
 
 adminRoutes.get('/requests', async (c) => {
   c.header('Cache-Control', 'no-store')
@@ -91,6 +104,43 @@ adminRoutes.patch('/requests/:id/approve', async (c) => {
     }
     if (error instanceof RequestAdministratorRequiredError) {
       return c.json({ code: 'FORBIDDEN', message: 'Accès refusé.' }, 403)
+    }
+    throw error
+  }
+})
+
+adminRoutes.patch('/requests/:id/reject', async (c) => {
+  const parsedId = z.uuid().safeParse(c.req.param('id'))
+  if (!parsedId.success) {
+    return c.json({ code: 'REQUEST_NOT_FOUND', message: 'Cette demande est introuvable.' }, 404)
+  }
+
+  let body: unknown
+  try {
+    body = await c.req.json()
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    return invalidRejectionReason(c)
+  }
+
+  const parsedBody = rejectionBodySchema.safeParse(body)
+  if (!parsedBody.success) return invalidRejectionReason(c)
+
+  try {
+    const booking = await reject(parsedId.data, c.get('user').id, parsedBody.data.motif)
+    return c.json({ id: booking.id, statut: booking.statut })
+  } catch (error) {
+    if (error instanceof RequestNotFoundError) {
+      return c.json({ code: 'REQUEST_NOT_FOUND', message: error.message }, 404)
+    }
+    if (error instanceof RequestAlreadyProcessedError) {
+      return c.json({ code: 'REQUEST_ALREADY_PROCESSED', message: error.message }, 409)
+    }
+    if (error instanceof RequestAdministratorRequiredError) {
+      return c.json({ code: 'FORBIDDEN', message: 'Accès refusé.' }, 403)
+    }
+    if (error instanceof RequestRejectionReasonRequiredError) {
+      return invalidRejectionReason(c)
     }
     throw error
   }
