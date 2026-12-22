@@ -115,6 +115,29 @@ describe('PendingRequestsView', () => {
     expect(wrapper.text()).toContain('Aucune demande en attente')
   })
 
+  it('disables approval immediately and ignores a repeated confirmation click', async () => {
+    let finishApproval: () => void = () => {}
+    mocks.approvePendingRequest.mockReturnValue(new Promise<void>((resolve) => {
+      finishApproval = resolve
+    }))
+    const wrapper = mountPage()
+    await flushPromises()
+    mocks.getPendingRequests.mockResolvedValue(pageResult([]))
+
+    await wrapper.find('button.accept-button').trigger('click')
+    const confirmButton = wrapper.get('[role="dialog"] button.accept-button')
+    const firstClick = confirmButton.trigger('click')
+    const repeatedClick = confirmButton.trigger('click')
+    await Promise.all([firstClick, repeatedClick])
+
+    expect(confirmButton.attributes('disabled')).toBeDefined()
+    expect(mocks.approvePendingRequest).toHaveBeenCalledOnce()
+
+    finishApproval()
+    await flushPromises()
+    expect(mocks.announcePendingRequestsUpdated).toHaveBeenCalledOnce()
+  })
+
   it('shows a clear conflict message when approval fails', async () => {
     mocks.approvePendingRequest.mockRejectedValue(
       new mocks.AdminRequestsError('Ce créneau est déjà réservé par une réservation approuvée.'),
