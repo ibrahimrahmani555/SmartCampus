@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   findPendingRequests: vi.fn(),
   countPendingRequests: vi.fn(),
+  findTreatedRequests: vi.fn(),
   approve: vi.fn(),
   reject: vi.fn(),
   RequestAdministratorRequiredError: class RequestAdministratorRequiredError extends Error {},
@@ -21,6 +22,7 @@ vi.mock('../auth/sessionRepository.js', () => ({
 }))
 vi.mock('./adminRequestRepository.js', () => ({
   findPendingRequests: mocks.findPendingRequests,
+  findTreatedRequests: mocks.findTreatedRequests,
   countPendingRequests: mocks.countPendingRequests,
 }))
 vi.mock('../booking/requestService.js', () => ({
@@ -55,6 +57,7 @@ describe('GET /api/admin/requests', () => {
       total: 1,
     })
     mocks.countPendingRequests.mockReset().mockResolvedValue(1)
+    mocks.findTreatedRequests.mockReset().mockResolvedValue({ items: [{ id: 'treated-1', statut: 'REFUSEE' }], total: 1 })
     mocks.approve.mockReset().mockResolvedValue({ id: roomId, statut: 'APPROUVEE' })
     mocks.reject.mockReset().mockResolvedValue({
       id: roomId,
@@ -102,6 +105,31 @@ describe('GET /api/admin/requests', () => {
       page: 2,
       pageSize: 5,
     })
+  })
+
+  it('protects treated requests and forwards combined filters with pagination', async () => {
+    const response = await request(`/api/admin/requests/traitees?statut=REFUSEE&salle=${roomId}&date=2027-01-20&role=student&administrateur=Samira&page=2&pageSize=5`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ items: [{ id: 'treated-1' }], pagination: { page: 2, pageSize: 5, total: 1 } })
+    expect(mocks.findTreatedRequests).toHaveBeenCalledWith({ status: 'REFUSEE', roomId, date: '2027-01-20', role: 'student', administrator: 'Samira', page: 2, pageSize: 5 })
+
+    mocks.findWithUser.mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: 'student-id', email: 'student@campus.test', role: 'student', status: 'active' },
+    })
+    const forbidden = await request('/api/admin/requests/traitees')
+    expect(forbidden.status).toBe(403)
+    expect(mocks.findTreatedRequests).toHaveBeenCalledOnce()
+
+    mocks.findWithUser.mockResolvedValue({
+      session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000) },
+      user: { id: 'staff-id', email: 'staff@campus.test', role: 'staff', status: 'active' },
+    })
+    expect((await request('/api/admin/requests/traitees')).status).toBe(403)
+
+    mocks.findWithUser.mockResolvedValue(undefined)
+    const unauthenticated = await request('/api/admin/requests/traitees', false)
+    expect(unauthenticated.status).toBe(401)
   })
 
   it('rejects invalid filters and pagination', async () => {

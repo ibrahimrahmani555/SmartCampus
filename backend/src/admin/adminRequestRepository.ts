@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db/index.js'
 import { bookings, rooms, users } from '../db/schema.js'
@@ -22,6 +22,69 @@ export interface PendingRequestsQuery {
   role?: Role
   page: number
   pageSize: number
+}
+
+export interface TreatedRequestsQuery {
+  status?: 'APPROUVEE' | 'REFUSEE'
+  roomId?: string
+  date?: string
+  role?: Role
+  administrator?: string
+  page: number
+  pageSize: number
+}
+
+function treatedRequestRows() {
+  const admins = alias(users, 'decision_administrators')
+  const requestId = sql<string>`coalesce(${bookings.serieId}, ${bookings.id})`
+  return db.$with('treated_request_rows').as(
+    db.select({
+      requestId: requestId.as('request_id'),
+      id: sql<string>`${bookings.id}`.as('booking_id'),
+      requesterName: sql<string>`coalesce(nullif(${users.displayName}, ''), ${users.email})`.as('requester_name'),
+      requesterRole: users.role,
+      roomId: rooms.id,
+      roomName: rooms.name,
+      building: rooms.building,
+      debut: bookings.debut,
+      fin: bookings.fin,
+      motif: bookings.motif,
+      statut: bookings.statut,
+      motifRefus: bookings.motifRefus,
+      decidedAt: bookings.decidedAt,
+      administratorId: bookings.decidedBy,
+      administratorName: sql<string | null>`coalesce(nullif(${admins.displayName}, ''), ${admins.email})`.as('administrator_name'),
+      occurrenceCount: sql<number>`count(*) over (partition by ${requestId})`.mapWith(Number).as('occurrence_count'),
+      representativeOrder: sql<number>`row_number() over (partition by ${requestId} order by ${bookings.debut}, ${bookings.id})`.mapWith(Number).as('representative_order'),
+    }).from(bookings)
+      .innerJoin(users, eq(bookings.userId, users.id))
+      .innerJoin(rooms, eq(bookings.roomId, rooms.id))
+      .leftJoin(admins, eq(bookings.decidedBy, admins.id))
+      .where(inArray(bookings.statut, ['APPROUVEE', 'REFUSEE'])),
+  )
+}
+
+export async function findTreatedRequests(filters: TreatedRequestsQuery) {
+  const rows = treatedRequestRows()
+  const where = and(
+    eq(rows.representativeOrder, 1),
+    filters.status ? eq(rows.statut, filters.status) : undefined,
+    filters.roomId ? eq(rows.roomId, filters.roomId) : undefined,
+    filters.date ? sql`to_char(${rows.debut} at time zone 'Africa/Casablanca', 'YYYY-MM-DD') = ${filters.date}` : undefined,
+    filters.role ? eq(rows.requesterRole, filters.role) : undefined,
+    filters.administrator ? sql`lower(${rows.administratorName}) like ${`%${filters.administrator.toLowerCase()}%`}` : undefined,
+  )
+  const [totalResult] = await db.with(rows).select({ total: count() }).from(rows).where(where)
+  const items = await db.with(rows).select({
+    id: rows.id, requestKey: rows.requestId, requesterName: rows.requesterName,
+    requesterRole: rows.requesterRole, roomId: rows.roomId, roomName: rows.roomName,
+    building: rows.building, debut: rows.debut, fin: rows.fin, motif: rows.motif,
+    statut: rows.statut, motifRefus: rows.motifRefus, decidedAt: rows.decidedAt,
+    administratorName: rows.administratorName, occurrenceCount: rows.occurrenceCount,
+  }).from(rows).where(where)
+    .orderBy(desc(rows.decidedAt), asc(rows.requestId))
+    .limit(filters.pageSize).offset((filters.page - 1) * filters.pageSize)
+  return { items, total: totalResult.total }
 }
 
 function findConflicts(requestKeys: string[]) {

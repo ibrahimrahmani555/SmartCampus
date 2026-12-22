@@ -33,6 +33,15 @@ const requestsQuerySchema = z.object({
 const rejectionBodySchema = z.object({
   motif: z.string().trim().min(5, 'Le motif du refus doit contenir au moins 5 caractères.'),
 })
+const treatedRequestsQuerySchema = z.object({
+  statut: z.enum(['APPROUVEE', 'REFUSEE']).optional(),
+  salle: z.uuid().optional(),
+  date: dateSchema.optional(),
+  role: z.enum(['student', 'staff', 'admin']).optional(),
+  administrateur: z.string().trim().min(1).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(10),
+})
 
 export const adminRoutes = new Hono<{ Variables: { user: AuthUser } }>()
 
@@ -78,6 +87,19 @@ adminRoutes.get('/requests/count', async (c) => {
   c.header('Cache-Control', 'no-store')
   const pendingCount = await adminRequestRepository.countPendingRequests()
   return c.json({ pendingCount })
+})
+
+adminRoutes.get('/requests/traitees', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  const parsed = treatedRequestsQuerySchema.safeParse(c.req.query())
+  if (!parsed.success) {
+    return c.json({ code: 'INVALID_REQUEST_FILTERS', message: 'Vérifiez les filtres et la pagination.' }, 400)
+  }
+  const { statut, salle, role, administrateur, ...pagination } = parsed.data
+  const { items, total } = await adminRequestRepository.findTreatedRequests({
+    ...pagination, status: statut, roomId: salle, role, administrator: administrateur,
+  })
+  return c.json({ items, pagination: { ...pagination, total, totalPages: Math.ceil(total / pagination.pageSize) } })
 })
 
 adminRoutes.patch('/requests/:id/approve', async (c) => {

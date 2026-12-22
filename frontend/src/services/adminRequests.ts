@@ -44,6 +44,38 @@ export interface PendingRequestFilters {
   role?: RequesterRole
 }
 
+export interface TreatedRequest {
+  id: string
+  requestKey: string
+  requesterName: string
+  requesterRole: RequesterRole
+  roomId: string
+  roomName: string
+  building: string
+  debut: string
+  fin: string
+  motif: string
+  statut: 'APPROUVEE' | 'REFUSEE'
+  motifRefus: string | null
+  decidedAt: string
+  administratorName: string | null
+  occurrenceCount: number
+}
+
+export async function getTreatedRequests(filters: PendingRequestFilters & { status?: 'APPROUVEE' | 'REFUSEE'; administrator?: string } = {}, page = 1, pageSize = 10): Promise<{ items: TreatedRequest[]; pagination: PendingRequestsPage['pagination'] }> {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  if (filters.status) params.set('statut', filters.status)
+  if (filters.roomId) params.set('salle', filters.roomId)
+  if (filters.date) params.set('date', filters.date)
+  if (filters.role) params.set('role', filters.role)
+  if (filters.administrator) params.set('administrateur', filters.administrator)
+  const response = await fetch(`/api/admin/requests/traitees?${params}`, { credentials: 'include' })
+  const data = await response.json() as { items?: unknown[]; pagination?: PendingRequestsPage['pagination']; message?: string }
+  if (!response.ok) throw new AdminRequestsError(data.message ?? 'Les demandes traitées ne peuvent pas être chargées pour le moment.', response.status)
+  if (!Array.isArray(data.items) || !data.pagination) throw new AdminRequestsError('La liste des demandes reçue est invalide.', response.status)
+  return { items: data.items as TreatedRequest[], pagination: data.pagination }
+}
+
 export const PENDING_REQUESTS_UPDATED_EVENT = 'smartcampus:pending-requests-updated'
 
 export function announcePendingRequestsUpdated() {

@@ -46,6 +46,10 @@
           !
         </span>
       </RouterLink>
+      <RouterLink v-if="auth.can('requests:read')" class="sidebar__link" to="/admin/requests/traitees">
+        <span aria-hidden="true">✓</span>
+        Demandes traitées
+      </RouterLink>
     </nav>
     <p v-if="countUnavailable && auth.can('requests:read')" class="sidebar__count-error" role="status">
       Le nombre de demandes en attente est indisponible.
