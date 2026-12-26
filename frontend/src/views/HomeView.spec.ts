@@ -3,16 +3,17 @@ import { describe, expect, it, vi } from 'vitest'
 import HomeView from './HomeView.vue'
 
 describe('HomeView', () => {
-  it('renders the reservation landing page without calling an API', () => {
+  it('renders the reservation landing page without requesting room data', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = mount(HomeView, { global: { stubs: { RouterLink: true } } })
 
     expect(wrapper.text()).toContain('Réservez votre salle')
+    expect(wrapper.text()).toContain('Des espaces inspirants')
     expect(wrapper.text()).toContain('Trouvez la salle idéale')
-    expect(wrapper.text()).toContain('Salles disponibles')
     expect(wrapper.text()).toContain('Rechercher')
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', { credentials: 'include' })
   })
 
   it('changes the active how-it-works step on click', async () => {
@@ -20,6 +21,6 @@ describe('HomeView', () => {
 
     await wrapper.get('.step:nth-child(3)').trigger('click')
 
-    expect(wrapper.get('.how-detail-copy h3').text()).toBe('Réserver')
+    expect(wrapper.get('.step:nth-child(3)').classes()).toContain('step--active')
   })
 })

@@ -172,12 +172,12 @@ describe('BookingRequestView', () => {
     expect((wrapper.get('.submit-button').element as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('uses Arabic right-to-left layout when Arabic is selected', async () => {
+  it('keeps the interface in French without a language switcher', async () => {
     const wrapper = mountForm()
     await flushPromises()
-    await wrapper.get('.language-picker select').setValue('ar')
 
-    expect(wrapper.get('main').attributes('lang')).toBe('ar')
-    expect(wrapper.get('main').attributes('dir')).toBe('rtl')
+    expect(wrapper.get('main').attributes('lang')).toBe('fr')
+    expect(wrapper.get('main').attributes('dir')).toBe('ltr')
+    expect(wrapper.find('.language-picker').exists()).toBe(false)
   })
 })

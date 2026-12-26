@@ -184,7 +184,7 @@ describe('PATCH /api/bookings/:id', () => {
     })
     mocks.extend.mockReset().mockResolvedValue(undefined)
     mocks.remove.mockReset().mockResolvedValue(undefined)
-    mocks.getRoom.mockReset().mockResolvedValue({ id: roomId })
+    mocks.getRoom.mockReset().mockResolvedValue({ id: roomId, openingHours: {}, maxDurationMinutes: 240 })
     mocks.availability.mockReset().mockResolvedValue([{ roomId, status: 'free' }])
     mocks.updateBooking.mockReset().mockResolvedValue({
       id: bookingId,
@@ -331,7 +331,7 @@ describe('booking series routes', () => {
     })
     mocks.extend.mockReset().mockResolvedValue(undefined)
     mocks.remove.mockReset().mockResolvedValue(undefined)
-    mocks.getRoom.mockReset().mockResolvedValue({ id: roomId })
+    mocks.getRoom.mockReset().mockResolvedValue({ id: roomId, openingHours: {}, maxDurationMinutes: 240 })
     mocks.availability.mockReset().mockResolvedValue([{ roomId, status: 'free' }])
     mocks.createWeeklyBookingSeries.mockReset().mockResolvedValue([
       {
@@ -566,7 +566,7 @@ describe('POST /api/bookings', () => {
     })
     mocks.extend.mockReset().mockResolvedValue(undefined)
     mocks.remove.mockReset().mockResolvedValue(undefined)
-    mocks.getRoom.mockReset().mockResolvedValue({ id: roomId })
+    mocks.getRoom.mockReset().mockResolvedValue({ id: roomId, openingHours: {}, maxDurationMinutes: 240 })
     mocks.availability.mockReset().mockResolvedValue([{ roomId, status: 'free' }])
     mocks.createPendingBooking.mockReset().mockResolvedValue({ id: 'booking-1', statut: 'EN_ATTENTE' })
     mocks.updateBooking.mockReset()

@@ -5,6 +5,7 @@ import { and, eq, gt, inArray, lt, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { db } from '../db/index.js'
+import { isUniqueConstraintViolation } from '../db/errors.js'
 import { bookings, roomClosures, rooms } from '../db/schema.js'
 import * as roomRepository from '../room/roomRepository.js'
 
@@ -51,10 +52,6 @@ function roomPayload(room: typeof rooms.$inferSelect) {
     openingHours: room.openingHours,
     maxDurationMinutes: room.maxDurationMinutes,
   }
-}
-
-function uniqueNameError(error: unknown) {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505'
 }
 
 export const adminRoomRoutes = new Hono()
@@ -115,7 +112,7 @@ adminRoomRoutes.post('/', async (c) => {
   try {
     return c.json(roomPayload(await roomRepository.createRoom({ ...parsed.data, isActive: true, imageUrl: parsed.data.photoUrls[0] ?? null })), 201)
   } catch (error) {
-    if (uniqueNameError(error)) return c.json({ message: 'Ce nom existe déjà dans ce bâtiment.' }, 409)
+    if (isUniqueConstraintViolation(error)) return c.json({ message: 'Ce nom existe déjà dans ce bâtiment.' }, 409)
     throw error
   }
 })
@@ -132,7 +129,7 @@ adminRoomRoutes.patch('/:id', async (c) => {
     })
     return room ? c.json(roomPayload(room)) : c.json({ message: 'Salle introuvable.' }, 404)
   } catch (error) {
-    if (uniqueNameError(error)) return c.json({ message: 'Ce nom existe déjà dans ce bâtiment.' }, 409)
+    if (isUniqueConstraintViolation(error)) return c.json({ message: 'Ce nom existe déjà dans ce bâtiment.' }, 409)
     throw error
   }
 })
@@ -220,7 +217,7 @@ adminRoomRoutes.post('/csv/import', async (c) => {
       created.push(await roomRepository.createRoom({ name, building, floor: floorText === '' ? null : Number(floorText), capacity,
         equipment: (cells[index['équipements']] ?? '').split(';').map((item) => item.trim()).filter(Boolean), isActive: true }))
     } catch (error) {
-      rejected.push({ ligne: rowIndex + 1, raison: uniqueNameError(error) ? 'Ce nom existe déjà dans ce bâtiment.' : 'Cette ligne ne peut pas être importée.' })
+      rejected.push({ ligne: rowIndex + 1, raison: isUniqueConstraintViolation(error) ? 'Ce nom existe déjà dans ce bâtiment.' : 'Cette ligne ne peut pas être importée.' })
     }
   }
   return c.json({ nombreCree: created.length, lignesRejetees: rejected })

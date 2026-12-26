@@ -13,6 +13,10 @@ export interface UserListFilters {
   pageSize: number
 }
 
+export function wouldRemoveLastActiveAdministrator(targetIsActiveAdministrator: boolean, willRemainAdministrator: boolean, activeAdministratorCount: number) {
+  return targetIsActiveAdministrator && !willRemainAdministrator && activeAdministratorCount <= 1
+}
+
 function listWhere(filters: UserListFilters) {
   return and(
     filters.role ? eq(users.role, filters.role) : undefined,
@@ -47,7 +51,7 @@ export async function changeUserStatus(userId: string, status: UserStatus) {
       .where(eq(users.id, userId)).for('update')
     if (!target) return { outcome: 'not_found' as const }
     if (target.status === status) return { outcome: 'unchanged' as const }
-    if (status === 'disabled' && target.role === 'admin' && target.status === 'active' && activeAdmins.length <= 1) {
+    if (status === 'disabled' && wouldRemoveLastActiveAdministrator(target.role === 'admin' && target.status === 'active', false, activeAdmins.length)) {
       return { outcome: 'last_administrator' as const }
     }
     await tx.update(users).set({ status }).where(eq(users.id, userId))
@@ -64,7 +68,7 @@ export async function changeUserRole(userId: string, role: UserRole) {
       .where(eq(users.id, userId)).for('update')
     if (!target) return { outcome: 'not_found' as const }
     if (target.role === role) return { outcome: 'unchanged' as const }
-    if (target.status === 'active' && target.role === 'admin' && role !== 'admin' && activeAdmins.length <= 1) {
+    if (wouldRemoveLastActiveAdministrator(target.role === 'admin' && target.status === 'active', role === 'admin', activeAdmins.length)) {
       return { outcome: 'last_administrator' as const }
     }
     await tx.update(users).set({ role }).where(eq(users.id, userId))

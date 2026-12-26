@@ -33,6 +33,7 @@ describe('concurrent PATCH /api/admin/requests/:id/approve', () => {
     }).returning({ id: rooms.id })
     const [session] = await db.insert(sessions).values({
       userId: admin.id,
+      roleAtLogin: 'admin',
       expiresAt: new Date(Date.now() + 60_000),
     }).returning({ id: sessions.id })
     const [booking] = await db.insert(bookings).values({
