@@ -48,8 +48,8 @@
         <div class="form-actions"><button class="primary" type="submit" :disabled="saving">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button><button type="button" @click="formOpen = false">Annuler</button></div>
       </form>
 
-      <p v-if="loading" class="state">Chargement des salles…</p>
-      <p v-else-if="rooms.length === 0" class="state">Aucune salle enregistrée.</p>
+      <p v-if="loading" class="state-message" role="status">Chargement des salles…</p>
+      <p v-else-if="rooms.length === 0" class="state-message">Aucune salle enregistrée.</p>
       <div v-else class="room-list">
         <article v-for="room in rooms" :key="room.id" class="room-card" :class="{ inactive: !room.isActive }">
           <img v-if="room.image_url" class="room-photo" :src="room.image_url" alt="" />
@@ -100,14 +100,14 @@ onMounted(() => { void loadRooms() })
 <style scoped>
 .admin-page {
   --page-bg: var(--cream, #f4f6ec);
-  --surface: #fbf9f4;
-  --text: var(--green, #173b32);
-  --muted: #686b61;
-  --border: #e6e2d8;
+  --admin-surface: #fbf9f4;
+  --admin-text: var(--green, #173b32);
+  --admin-muted: #686b61;
+  --admin-border: #e6e2d8;
   display: flex;
   min-height: 100vh;
   background: var(--page-bg);
-  color: var(--text);
+  color: var(--admin-text);
 }
 
 .admin-content {
@@ -123,7 +123,7 @@ onMounted(() => { void loadRooms() })
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 28px;
+  margin-bottom: 30px;
 }
 
 .eyebrow {
@@ -143,7 +143,7 @@ h1 {
 .subtitle {
   max-width: 650px;
   margin: 14px 0 0;
-  color: var(--muted);
+  color: var(--admin-muted);
 }
 
 .primary,
@@ -158,9 +158,9 @@ h1 {
   min-height: 42px;
   padding: 9px 16px;
   border: 1px solid var(--green, #173b32);
-  border-radius: 999px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--text);
+  color: var(--admin-text);
   font: inherit;
   font-weight: 600;
   text-align: center;
@@ -187,10 +187,10 @@ h1 {
 .room-card,
 .report,
 .notice {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: 0 8px 24px rgb(23 59 50 / 4%);
+  border: 1px solid var(--admin-border);
+  border-radius: 18px;
+  background: var(--admin-surface);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 7%);
 }
 
 .import-panel {
@@ -198,8 +198,8 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 18px;
-  padding: 18px 20px;
+  margin-bottom: 26px;
+  padding: 18px;
 }
 
 .import-panel h2,
@@ -210,7 +210,7 @@ h1 {
 
 .import-panel p {
   margin: 6px 0 0;
-  color: var(--muted);
+  color: var(--admin-muted);
 }
 
 .toolbar,
@@ -285,7 +285,7 @@ h1 {
 .closure-form label {
   display: grid;
   gap: 6px;
-  color: var(--text);
+  color: var(--admin-text);
   font-size: 0.88rem;
   font-weight: 600;
 }
@@ -297,10 +297,10 @@ h1 {
   width: 100%;
   min-height: 42px;
   padding: 8px 11px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--admin-border);
   border-radius: 9px;
   background: var(--page-bg);
-  color: var(--text);
+  color: var(--admin-text);
   font: inherit;
 }
 
@@ -323,7 +323,7 @@ h1 {
   gap: 9px 16px;
   margin: 18px 0;
   padding: 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--admin-border);
   border-radius: 12px;
 }
 
@@ -346,7 +346,7 @@ h1 {
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--admin-muted);
 }
 
 .photo-picker {
@@ -364,7 +364,7 @@ h1 {
   width: 96px;
   height: 72px;
   flex: 0 0 auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--admin-border);
   border-radius: 9px;
   object-fit: cover;
 }
@@ -416,14 +416,14 @@ h1 {
 
 .room-info > p {
   margin: 8px 0;
-  color: var(--muted);
+  color: var(--admin-muted);
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
   padding: 5px 10px;
-  border-radius: 999px;
+  border-radius: 10px;
   background: #fae8e6;
   color: #9b3028;
   font-size: 0.78rem;
@@ -452,7 +452,7 @@ h1 {
 .closure-panel {
   margin-top: 16px;
   padding: 16px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--admin-border);
   border-radius: 12px;
   background: var(--page-bg);
 }
@@ -491,7 +491,7 @@ h1 {
   gap: 10px;
   margin-top: 18px;
   padding-top: 16px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--admin-border);
 }
 
 .closure-form h4 {
@@ -499,19 +499,26 @@ h1 {
   margin: 0;
 }
 
-.state {
-  padding: 30px 0;
-  color: var(--muted);
+.state-message {
+  display: grid;
+  min-height: 120px;
+  place-items: center;
+  margin: 0;
+  padding: 28px;
+  border: 1px solid var(--admin-border);
+  border-radius: 18px;
+  background: var(--admin-surface);
+  color: var(--admin-muted);
   text-align: center;
 }
 
 @media (prefers-color-scheme: dark) {
   .admin-page {
     --page-bg: #111b18;
-    --surface: #1c2924;
-    --text: #edf2e9;
-    --muted: #bac4b8;
-    --border: #39453d;
+    --admin-surface: #1c2924;
+    --admin-text: #edf2e9;
+    --admin-muted: #bac4b8;
+    --admin-border: #39453d;
   }
 
   .notice {
