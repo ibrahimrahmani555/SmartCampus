@@ -139,6 +139,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppSidebar from '../components/AppSidebar.vue'
+import { campusDateInputValue, formatCampusDateTime } from '../utils/campusTime'
 import { BookingRequestError } from '../services/bookings'
 import { createWeeklySeries, previewWeeklySeries, type WeeklySeriesOccurrence } from '../services/bookingSeries'
 import { listRooms, type Room } from '../services/rooms'
@@ -166,7 +167,7 @@ const createdSeries = ref('')
 function localDateOffset(offset: number) {
   const date = new Date()
   date.setUTCDate(date.getUTCDate() + offset)
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(date)
+  return campusDateInputValue(date)
 }
 
 function weekdayForDate(date: string) {
@@ -195,17 +196,15 @@ const selectedOccurrences = computed(() => occurrences.value.filter(({ debut }) 
 const selectedCount = computed(() => selectedOccurrences.value.length)
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'Africa/Casablanca' })
-    .format(new Date(value))
+  return formatCampusDateTime(value, { dateStyle: 'medium' })
 }
 
 function formatTime(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', {
+  return formatCampusDateTime(value, {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-    timeZone: 'Africa/Casablanca',
-  }).format(new Date(value))
+  })
 }
 
 function reasonLabel(reason: WeeklySeriesOccurrence['raison']) {

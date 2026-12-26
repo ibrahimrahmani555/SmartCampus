@@ -99,6 +99,13 @@
       "when": 1797521901998,
       "tag": "0013_admin_room_management",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797521901999,
+      "tag": "0014_add_security_events",
+      "breakpoints": true
     }
   ]
 }

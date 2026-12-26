@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db/index.js'
 import { bookings, rooms, users } from '../db/schema.js'
 import type { Role } from '../auth/permissions.js'
+import { CAMPUS_TIMEZONE } from '../room/roomAvailabilityService.js'
 
 export interface PendingRequestConflict {
   id: string
@@ -70,7 +71,7 @@ export async function findTreatedRequests(filters: TreatedRequestsQuery) {
     eq(rows.representativeOrder, 1),
     filters.status ? eq(rows.statut, filters.status) : undefined,
     filters.roomId ? eq(rows.roomId, filters.roomId) : undefined,
-    filters.date ? sql`to_char(${rows.debut} at time zone 'Africa/Casablanca', 'YYYY-MM-DD') = ${filters.date}` : undefined,
+    filters.date ? sql`to_char(${rows.debut} at time zone ${CAMPUS_TIMEZONE}, 'YYYY-MM-DD') = ${filters.date}` : undefined,
     filters.role ? eq(rows.requesterRole, filters.role) : undefined,
     filters.administrator ? sql`lower(${rows.administratorName}) like ${`%${filters.administrator.toLowerCase()}%`}` : undefined,
   )
@@ -207,7 +208,7 @@ function requestFilters(
     eq(rows.representativeOrder, 1),
     filters.roomId ? eq(rows.roomId, filters.roomId) : undefined,
     filters.date
-      ? sql`to_char(${rows.debut} at time zone 'Africa/Casablanca', 'YYYY-MM-DD') = ${filters.date}`
+      ? sql`to_char(${rows.debut} at time zone ${CAMPUS_TIMEZONE}, 'YYYY-MM-DD') = ${filters.date}`
       : undefined,
     filters.role ? eq(rows.requesterRole, filters.role) : undefined,
   )

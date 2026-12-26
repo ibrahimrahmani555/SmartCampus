@@ -13,6 +13,7 @@ import {
 } from '../booking/requestService.js'
 import * as adminRequestRepository from './adminRequestRepository.js'
 import { adminRoomRoutes } from './adminRoomRoutes.js'
+import { adminSecurityRoutes } from './adminSecurityRoutes.js'
 
 const dateSchema = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -49,6 +50,7 @@ export const adminRoutes = new Hono<{ Variables: { user: AuthUser } }>()
 adminRoutes.use('*', requireSession)
 adminRoutes.use('*', requireAdministrator)
 adminRoutes.route('/rooms', adminRoomRoutes)
+adminRoutes.route('/journal-securite', adminSecurityRoutes)
 
 function invalidRejectionReason(c: Context<{ Variables: { user: AuthUser } }>) {
   return c.json({
