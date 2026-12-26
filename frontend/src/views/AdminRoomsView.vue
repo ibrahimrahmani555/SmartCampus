@@ -115,7 +115,7 @@ onMounted(() => { void loadRooms() })
   width: min(1240px, calc(100% - 40px));
   min-width: 0;
   margin: 0 auto;
-  padding: 48px 0 72px;
+  padding: 48px 24px 72px;
 }
 
 .admin-header {
@@ -520,8 +520,8 @@ h1 {
 
 @media (max-width: 760px) {
   .admin-content {
-    width: calc(100% - 28px);
-    padding: 28px 0 48px;
+    width: 100%;
+    padding: 28px 14px 48px;
   }
 
   .admin-header {
