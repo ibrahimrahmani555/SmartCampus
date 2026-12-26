@@ -214,15 +214,6 @@ export const userFavorites = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.roomId] })],
 )
 
-export const bookingDecisionViews = pgTable(
-  'booking_decision_views',
-  {
-    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-    bookingId: uuid('booking_id').notNull().references(() => bookings.id, { onDelete: 'cascade' }),
-    viewedAt: timestamp('viewed_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.bookingId] })],
-)
 
 export const usersRelations = relations(users, ({ many }) => ({
   bookings: many(bookings),

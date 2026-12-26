@@ -20,10 +20,6 @@
 
     <div id="sidebar-menu" class="sidebar__menu">
     <nav class="sidebar__nav">
-      <RouterLink class="sidebar__link" to="/dashboard">
-        <span aria-hidden="true">⌂</span>
-        Tableau de bord
-      </RouterLink>
       <RouterLink class="sidebar__link" to="/rooms">
         <span aria-hidden="true">□</span>
         Salles

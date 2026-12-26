@@ -31,7 +31,7 @@ describe('LoginView', () => {
     await flushPromises()
 
     expect(login).toHaveBeenCalledWith('student@campus.edu', 'Campus123')
-    expect(push).toHaveBeenCalledWith('/dashboard')
+    expect(push).toHaveBeenCalledWith('/')
   })
 
   it('shows the authentication error and stays on the page', async () => {

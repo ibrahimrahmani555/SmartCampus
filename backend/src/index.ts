@@ -15,7 +15,6 @@ import { bookingRoutes } from './booking/bookingRoutes.js'
 import { roomRoutes } from './room/roomRoutes.js'
 import { readRoomPhoto } from './admin/adminRoomRoutes.js'
 import { startEmailWorker } from './booking/bookingEmailJobs.js'
-import { dashboardRoutes } from './dashboard/dashboardRoutes.js'
 
 const app = new Hono()
 const loginBodySchema = z.object({ email: z.email(), password: z.string().min(1) })
@@ -129,7 +128,6 @@ app.get('/api/auth/permissions/rooms', requireSession, requirePermission('rooms:
 app.route('/api/rooms', roomRoutes)
 app.route('/api/bookings', bookingRoutes)
 app.route('/api/admin', adminRoutes)
-app.route('/api/dashboard', dashboardRoutes)
 
 const port = Number(process.env.PORT ?? 3000)
 const currentFile = fileURLToPath(import.meta.url)

@@ -86,6 +86,11 @@ describe('AppSidebar pending request badge', () => {
     expect(wrapper.get('.sidebar__badge').text()).toBe('!')
   })
 
+  it('does not show a dashboard link', () => {
+    const wrapper = mountSidebar()
+    expect(wrapper.text()).not.toContain('Tableau de bord')
+  })
+
   it('reloads the pending count after an approval notification', async () => {
     mocks.can.mockImplementation((permission: string) => permission === 'requests:read')
     mocks.getPendingRequestCount.mockResolvedValueOnce(4).mockResolvedValueOnce(3)
