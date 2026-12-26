@@ -2,15 +2,23 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LoginView from './LoginView.vue'
 
-const { login, push } = vi.hoisted(() => ({ login: vi.fn(), push: vi.fn() }))
+const { login, push, getCurrentUser, logout } = vi.hoisted(() => ({
+  login: vi.fn(), push: vi.fn(), getCurrentUser: vi.fn(), logout: vi.fn(),
+}))
 
-vi.mock('../services/auth', () => ({ login }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+vi.mock('../services/auth', () => ({ login, getCurrentUser, logout }))
+vi.mock('vue-router', () => ({
+  RouterLink: { template: '<a><slot /></a>' },
+  useRouter: () => ({ push }),
+  useRoute: () => ({ query: {} }),
+}))
 
 describe('LoginView', () => {
   beforeEach(() => {
     login.mockReset()
     push.mockReset()
+    getCurrentUser.mockReset().mockResolvedValue(null)
+    logout.mockReset()
   })
 
   it('submits entered credentials and navigates home after success', async () => {
@@ -23,7 +31,7 @@ describe('LoginView', () => {
     await flushPromises()
 
     expect(login).toHaveBeenCalledWith('student@campus.edu', 'Campus123')
-    expect(push).toHaveBeenCalledWith('/')
+    expect(push).toHaveBeenCalledWith('/dashboard')
   })
 
   it('shows the authentication error and stays on the page', async () => {

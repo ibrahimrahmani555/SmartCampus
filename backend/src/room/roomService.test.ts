@@ -98,6 +98,7 @@ describe('room routes', () => {
         capacity: activeRoom.capacity,
         equipment: activeRoom.equipment,
         image_url: activeRoom.imageUrl,
+        isActive: true,
       },
     ])
     expect(JSON.stringify(body)).not.toContain('is_active')

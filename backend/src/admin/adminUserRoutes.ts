@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { isAllowedInstitutionalEmail } from '../auth/loginService.js'
+import { isUniqueConstraintViolation } from '../db/errors.js'
 import type { AuthUser } from '../auth/sessionMiddleware.js'
 import * as repository from './adminUserRepository.js'
 import { createAccountAndSendSetupLink } from './adminUserService.js'
@@ -19,10 +20,6 @@ const querySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(10),
 })
-
-function uniqueEmailError(error: unknown) {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505'
-}
 
 function statusMessage(outcome: string) {
   if (outcome === 'not_found') return 'Ce compte est introuvable.'
@@ -88,7 +85,7 @@ adminUserRoutes.post('/', async (c) => {
       message: result.lienEnvoye ? 'Le compte a été créé et le lien de définition du mot de passe a été envoyé.' : 'Le compte a été créé, mais le lien n’a pas pu être envoyé.',
     }, 201)
   } catch (error) {
-    if (uniqueEmailError(error)) return c.json({ message: 'Cette adresse e-mail est déjà utilisée.' }, 409)
+    if (isUniqueConstraintViolation(error)) return c.json({ message: 'Cette adresse e-mail est déjà utilisée.' }, 409)
     throw error
   }
 })
@@ -165,7 +162,7 @@ adminUserRoutes.post('/csv/import', async (c) => {
       created.push({ ligne: rowNumber, user: result.user })
       if (!result.lienEnvoye) liensNonEnvoyes.push(rowNumber)
     } catch (error) {
-      rejected.push({ ligne: rowNumber, raison: uniqueEmailError(error) ? 'Cette adresse e-mail est déjà utilisée.' : 'Cette ligne ne peut pas être importée.' })
+      rejected.push({ ligne: rowNumber, raison: isUniqueConstraintViolation(error) ? 'Cette adresse e-mail est déjà utilisée.' : 'Cette ligne ne peut pas être importée.' })
     }
   }
   return c.json({ nombreCree: created.length, lignesRejetees: rejected, lignesSansLien: liensNonEnvoyes })
