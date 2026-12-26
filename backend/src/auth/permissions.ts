@@ -9,11 +9,12 @@ export type Permission =
   | 'rooms:manage'
   | 'bookings:series'
   | 'requests:read'
+  | 'users:manage'
 
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   student: ['rooms:read', 'availability:read', 'favorites:manage'],
   staff: ['rooms:read', 'availability:read', 'favorites:manage', 'bookings:series'],
-  admin: ['rooms:read', 'availability:read', 'favorites:manage', 'rooms:manage', 'requests:read'],
+  admin: ['rooms:read', 'availability:read', 'favorites:manage', 'rooms:manage', 'requests:read', 'users:manage'],
 }
 
 export function can(role: Role, permission: Permission): boolean {

@@ -58,6 +58,10 @@
         <span aria-hidden="true">⌕</span>
         Journal de sécurité
       </RouterLink>
+      <RouterLink v-if="auth.can('users:manage')" class="sidebar__link" to="/admin/users">
+        <span aria-hidden="true">♙</span>
+        Gestion des comptes
+      </RouterLink>
     </nav>
     <p v-if="countUnavailable && auth.can('requests:read')" class="sidebar__count-error" role="status">
       Le nombre de demandes en attente est indisponible.

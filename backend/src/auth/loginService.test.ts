@@ -156,6 +156,7 @@ describe('POST /api/auth/login', () => {
     vi.spyOn(sessionRepository, 'create').mockResolvedValue({
       id: 'session-1',
       userId: user.id,
+      roleAtLogin: 'student',
       expiresAt: new Date('2026-01-01T00:30:00.000Z'),
     })
   })

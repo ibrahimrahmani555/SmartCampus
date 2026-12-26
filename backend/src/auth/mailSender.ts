@@ -6,7 +6,8 @@ export interface MailSender {
 
 export class DevelopmentMailSender implements MailSender {
   async sendPasswordReset(email: string, link: string): Promise<void> {
-    console.info(`Password reset link for ${email}: ${link}`)
+    if (process.env.NODE_ENV === 'production') throw new Error('Un service d’envoi configuré est nécessaire en production.')
+    console.info(`Lien de réinitialisation pour ${email} : ${link}`)
   }
 }
 
@@ -36,7 +37,10 @@ export function createMailSender(
   apiKey = process.env.RESEND_API_KEY,
   from = process.env.RESEND_FROM_EMAIL,
 ): MailSender {
-  if (senderName !== 'resend') return new DevelopmentMailSender()
+  if (senderName !== 'resend') {
+    if (process.env.NODE_ENV === 'production') throw new Error('Configurez l’envoi des e-mails avant le démarrage en production.')
+    return new DevelopmentMailSender()
+  }
   if (!apiKey || !from) {
     throw new Error('MAIL_SENDER=resend requires RESEND_API_KEY and RESEND_FROM_EMAIL')
   }

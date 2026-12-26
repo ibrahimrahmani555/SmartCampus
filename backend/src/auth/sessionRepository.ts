@@ -2,8 +2,8 @@ import { and, eq, gt } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { sessions, users } from '../db/schema.js'
 
-export async function create(userId: string, expiresAt: Date) {
-  const [session] = await db.insert(sessions).values({ userId, expiresAt }).returning()
+export async function create(userId: string, roleAtLogin: 'student' | 'staff' | 'admin', expiresAt: Date) {
+  const [session] = await db.insert(sessions).values({ userId, roleAtLogin, expiresAt }).returning()
   return session
 }
 
