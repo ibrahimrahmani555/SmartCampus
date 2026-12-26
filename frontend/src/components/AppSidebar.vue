@@ -117,11 +117,11 @@ onBeforeUnmount(() => {
   top: 0;
   display: flex;
   flex-direction: column;
-  width: 240px;
+  width: 230px;
   height: 100vh;
   max-height: 100vh;
   flex-shrink: 0;
-  padding: 28px 18px;
+  padding: 26px 14px;
   background: var(--green, #173b32);
   color: var(--cream, #f8f6ed);
   overflow-y: auto;
@@ -132,7 +132,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 0 10px 32px;
+  padding: 0 8px 28px;
   color: inherit;
   font-family: var(--font-display, inherit);
   font-size: 1.05rem;
@@ -171,30 +171,33 @@ onBeforeUnmount(() => {
 
 .sidebar__nav {
   display: grid;
-  gap: 8px;
+  gap: 5px;
 }
 
 .sidebar__link {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  gap: 9px;
+  min-height: 40px;
+  padding: 9px 10px;
+  border-radius: 10px;
   color: var(--cream, #f8f6ed);
-  font-size: 0.9rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 .sidebar__link span {
-  width: 18px;
+  width: 16px;
+  flex: 0 0 16px;
   color: var(--yellow, #d9b84f);
-  font-size: 1.1rem;
+  font-size: 0.98rem;
   text-align: center;
 }
 
 .sidebar__badge {
   display: inline-flex;
   min-width: 22px;
-  height: 22px;
+  height: 19px;
   align-items: center;
   justify-content: center;
   margin-inline-start: auto;
@@ -202,7 +205,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: var(--yellow, #d9b84f);
   color: var(--green, #173b32);
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   font-weight: 700;
 }
 
@@ -256,8 +259,8 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1024px) and (min-width: 761px) {
   .sidebar {
-    width: 200px;
-    padding: 22px 12px;
+    width: 190px;
+    padding: 20px 10px;
   }
 
   .sidebar__brand {
@@ -267,8 +270,8 @@ onBeforeUnmount(() => {
 
   .sidebar__link,
   .sidebar__logout {
-    padding: 11px 10px;
-    font-size: 0.82rem;
+    padding: 9px 8px;
+    font-size: 0.74rem;
   }
 }
 
@@ -309,14 +312,14 @@ onBeforeUnmount(() => {
   }
 
   .sidebar__nav {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
   }
 
   .sidebar__link {
-    justify-content: center;
-    padding: 10px 8px;
-    font-size: 0.82rem;
+    justify-content: flex-start;
+    padding: 8px 9px;
+    font-size: 0.74rem;
   }
 
   .sidebar__logout {
@@ -343,8 +346,14 @@ onBeforeUnmount(() => {
   }
 
   .sidebar__link {
-    gap: 6px;
-    font-size: 0.76rem;
+    gap: 7px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .sidebar__nav {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
