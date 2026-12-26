@@ -19,8 +19,8 @@ import AppSidebar from '../components/AppSidebar.vue'
 import AdminDashboard from '../components/dashboard/AdminDashboard.vue'
 import StaffDashboard from '../components/dashboard/StaffDashboard.vue'
 import StudentDashboard from '../components/dashboard/StudentDashboard.vue'
-import { getDashboard, type DashboardData } from '../services/dashboard'
-const model = ref<(DashboardData & { role: 'student' | 'staff' | 'admin' }) | null>(null)
+import { getDashboard, type DashboardResponse } from '../services/dashboard'
+const model = ref<DashboardResponse | null>(null)
 const loading = ref(true)
 const error = ref('')
 async function load() {

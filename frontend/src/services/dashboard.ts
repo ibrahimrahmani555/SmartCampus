@@ -18,7 +18,8 @@ export interface DashboardData {
     security: { last24Hours: number; recent: Array<{ id: string; email: string; consecutiveFailures: number; createdAt: string }> }
   }
 }
-export async function getDashboard(): Promise<DashboardRole extends 'admin' ? never : DashboardData & { role: DashboardRole } | DashboardData & { role: 'admin' }> {
+export type DashboardResponse = ({ role: 'student' | 'staff' } & DashboardData) | ({ role: 'admin'; name: string; data: NonNullable<DashboardData['data']> })
+export async function getDashboard(): Promise<DashboardResponse> {
   const response = await fetch('/api/dashboard', { credentials: 'include', cache: 'no-store' })
   if (!response.ok) throw Object.assign(new Error('Impossible de charger votre tableau de bord.'), { status: response.status })
   return response.json()
