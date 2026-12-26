@@ -120,6 +120,13 @@
       "when": 1798300000000,
       "tag": "0016_email_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798300000001,
+      "tag": "0017_booking_email_markers",
+      "breakpoints": true
     }
   ]
 }

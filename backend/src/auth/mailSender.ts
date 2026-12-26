@@ -13,6 +13,13 @@ export interface SmtpEmailConfig {
   from: string
 }
 
+export class EmailDeliveryError extends Error {
+  constructor(readonly outcome: 'rejected' | 'unknown') {
+    super('L’envoi du courriel n’a pas pu être confirmé.')
+    this.name = 'EmailDeliveryError'
+  }
+}
+
 export class SmtpEmailService implements EmailService {
   private readonly transport: Transporter
 
@@ -28,13 +35,21 @@ export class SmtpEmailService implements EmailService {
   }
 
   async send(recipient: string, subject: string, text: string, html: string): Promise<void> {
-    await this.transport.sendMail({
-      from: this.config.from,
-      to: recipient,
-      subject,
-      text,
-      html,
-    })
+    try {
+      await this.transport.sendMail({
+        from: this.config.from,
+        to: recipient,
+        subject,
+        text,
+        html,
+      })
+    } catch (error) {
+      const smtpError = error as { responseCode?: unknown; command?: unknown }
+      const command = typeof smtpError.command === 'string' ? smtpError.command.toUpperCase() : ''
+      const rejected = typeof smtpError.responseCode === 'number'
+        || ['CONN', 'EHLO', 'AUTH', 'MAIL FROM', 'RCPT TO'].some((stage) => command.startsWith(stage))
+      throw new EmailDeliveryError(rejected ? 'rejected' : 'unknown')
+    }
   }
 }
 

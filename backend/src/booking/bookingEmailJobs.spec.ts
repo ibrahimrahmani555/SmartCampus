@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/index.js'
 import { bookings, emailJobs, rooms, users } from '../db/schema.js'
+import { EmailDeliveryError } from '../auth/mailSender.js'
 import { processNextEmailJob } from './bookingEmailJobs.js'
 
 describe('booking email jobs', () => {
@@ -69,7 +70,7 @@ describe('booking email jobs', () => {
       type: 'confirmation',
       availableAt: now,
     }).returning({ id: emailJobs.id })
-    const send = vi.fn().mockRejectedValue(new Error('SMTP_SECRET and private message'))
+    const send = vi.fn().mockRejectedValue(new EmailDeliveryError('rejected'))
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
     try {
@@ -80,6 +81,29 @@ describe('booking email jobs', () => {
       expect(updated.availableAt.getTime()).toBe(now.getTime() + 1_000)
       expect(warning.mock.calls.flat().join(' ')).not.toContain('SMTP_SECRET')
       expect(warning.mock.calls.flat().join(' ')).not.toContain('private message')
+    } finally {
+      warning.mockRestore()
+    }
+  })
+
+  it('does not send a confirmation twice when SMTP accepted it but the attempt reports an uncertain failure', async () => {
+    const [job] = await db.insert(emailJobs).values({
+      bookingId,
+      type: 'confirmation',
+      availableAt: now,
+    }).returning({ id: emailJobs.id })
+    let acceptedMessages = 0
+    const send = vi.fn().mockImplementation(async () => {
+      acceptedMessages += 1
+      if (acceptedMessages === 1) throw new Error('Réponse SMTP perdue après acceptation')
+    })
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    try {
+      await processNextEmailJob(now, { send }, job.id)
+      await processNextEmailJob(new Date(now.getTime() + 1_000), { send }, job.id)
+
+      expect(acceptedMessages).toBe(1)
     } finally {
       warning.mockRestore()
     }
