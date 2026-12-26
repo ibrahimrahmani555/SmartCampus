@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createRoomAvailabilityService } from './roomAvailabilityService.js'
+import { campusDateTimeToUtc, createRoomAvailabilityService } from './roomAvailabilityService.js'
 
 const activeRoom = { id: 'room-active', isActive: true }
 const closedRoom = { id: 'room-closed', isActive: true }
@@ -70,5 +70,16 @@ describe('room availability service', () => {
     }).availability(date, start, end)
 
     expect(result.find((room) => room.roomId === closedRoom.id)?.status).toBe('closed')
+  })
+})
+
+describe('campusDateTimeToUtc', () => {
+  it('converts winter and summer local times using the configured zone rules', () => {
+    expect(campusDateTimeToUtc('2026-01-15', '13:00', 'Europe/Paris').toISOString()).toBe('2026-01-15T12:00:00.000Z')
+    expect(campusDateTimeToUtc('2026-07-15', '14:00', 'Europe/Paris').toISOString()).toBe('2026-07-15T12:00:00.000Z')
+  })
+
+  it('converts local midnight across the previous UTC day', () => {
+    expect(campusDateTimeToUtc('2026-01-16', '00:30', 'Europe/Paris').toISOString()).toBe('2026-01-15T23:30:00.000Z')
   })
 })

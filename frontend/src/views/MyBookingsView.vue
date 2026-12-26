@@ -269,6 +269,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
+import { formatCampusDateTime } from '../utils/campusTime'
 import BookingRequestForm from '../components/BookingRequestForm.vue'
 import { cancelWeeklySeries } from '../services/bookingSeries'
 import {
@@ -299,19 +300,15 @@ const page = ref(1)
 const pagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 0 })
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', {
-    dateStyle: 'medium',
-    timeZone: 'Africa/Casablanca',
-  }).format(new Date(value))
+  return formatCampusDateTime(value, { dateStyle: 'medium' })
 }
 
 function formatTime(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', {
+  return formatCampusDateTime(value, {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-    timeZone: 'Africa/Casablanca',
-  }).format(new Date(value))
+  })
 }
 
 function canCancel(booking: MyBooking) {

@@ -60,6 +60,20 @@ export const loginAttempts = pgTable(
   (table) => [index('login_attempts_email_created_at_idx').on(table.email, table.createdAt)],
 )
 
+export const securityEvents = pgTable(
+  'security_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    email: text('email').notNull(),
+    consecutiveFailures: integer('consecutive_failures').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('security_events_consecutive_failures_check', sql`${table.consecutiveFailures} >= 3`),
+    index('security_events_created_at_idx').on(table.createdAt),
+  ],
+)
+
 export const passwordResetTokens = pgTable(
   'password_reset_tokens',
   {

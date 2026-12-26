@@ -30,11 +30,12 @@ import { onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
 import { getTreatedRequests, type TreatedRequest, type RequesterRole } from '../services/adminRequests'
 import { listRooms, type Room } from '../services/rooms'
+import { formatCampusDateTime } from '../utils/campusTime'
 const labels: Record<RequesterRole, string> = { student: 'Étudiant', staff: 'Personnel', admin: 'Administrateur' }
 const items = ref<TreatedRequest[]>([]), rooms = ref<Room[]>([]), status = ref<'' | 'APPROUVEE' | 'REFUSEE'>(''), room = ref(''), date = ref(''), role = ref<'' | RequesterRole>(''), administrator = ref(''), loading = ref(true), error = ref(''), page = ref(1), pagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 0 })
-const fmt = (v: string) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'Africa/Casablanca' }).format(new Date(v))
-const time = (v: string) => new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Casablanca' }).format(new Date(v))
-const fmtDecision = (v: string) => new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Casablanca' }).format(new Date(v))
+const fmt = (v: string) => formatCampusDateTime(v, { dateStyle: 'medium' })
+const time = (v: string) => formatCampusDateTime(v, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const fmtDecision = (v: string) => formatCampusDateTime(v, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 async function load(next = 1) { loading.value = true; error.value = ''; try { const [result, available] = await Promise.all([getTreatedRequests({ status: status.value || undefined, roomId: room.value || undefined, date: date.value || undefined, role: role.value || undefined, administrator: administrator.value.trim() || undefined }, next), rooms.value.length ? Promise.resolve(rooms.value) : listRooms()]); items.value = result.items; pagination.value = result.pagination; page.value = result.pagination.page; rooms.value = available } catch { error.value = 'Les demandes traitées ne peuvent pas être chargées pour le moment.' } finally { loading.value = false } }
 function reset() { status.value = ''; room.value = ''; date.value = ''; role.value = ''; administrator.value = ''; void load(1) }
 onMounted(() => { void load(1) })

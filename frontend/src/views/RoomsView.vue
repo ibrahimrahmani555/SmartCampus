@@ -94,6 +94,7 @@ import AppHeader from '../components/AppHeader.vue'
 import AppSidebar from '../components/AppSidebar.vue'
 import RoomCard from '../components/RoomCard.vue'
 import { roomsText } from '../constants/rooms'
+import { campusDateInputValue } from '../utils/campusTime'
 import { getRoomAvailability, listRooms, RoomsRequestError, type Room, type RoomAvailabilityStatus } from '../services/rooms'
 
 const filtersText = {
@@ -129,7 +130,7 @@ const building = ref('')
 const minCapacity = ref('')
 const selectedEquipment = ref<string[]>([])
 const favoritesOnly = ref(false)
-const availabilityDate = ref(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date()))
+const availabilityDate = ref(campusDateInputValue())
 const availabilityStart = ref('08:00')
 const availabilityEnd = ref('10:00')
 

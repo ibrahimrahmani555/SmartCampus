@@ -6,7 +6,7 @@ import {
   type OccupancyReader,
 } from './availabilityReaders.js'
 
-export const CAMPUS_TIMEZONE = 'Africa/Casablanca'
+export const CAMPUS_TIMEZONE = process.env.CAMPUS_TIMEZONE?.trim() || 'Africa/Casablanca'
 export const CALENDAR_START_HOUR = 8
 export const CALENDAR_END_HOUR = 20
 
@@ -22,12 +22,12 @@ export interface RoomAvailabilityDependencies {
   roomReader?: ActiveRoomReader
 }
 
-export function campusDateTimeToUtc(date: string, time: string): Date {
+export function campusDateTimeToUtc(date: string, time: string, timeZone = CAMPUS_TIMEZONE): Date {
   const [year, month, day] = date.split('-').map(Number)
   const [hours, minutes] = time.split(':').map(Number)
   const utcGuess = Date.UTC(year, month - 1, day, hours, minutes)
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: CAMPUS_TIMEZONE,
+    timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

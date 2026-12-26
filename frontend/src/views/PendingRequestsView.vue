@@ -323,6 +323,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
+import { formatCampusDateTime } from '../utils/campusTime'
 import {
   AdminRequestsError,
   announcePendingRequestsUpdated,
@@ -359,27 +360,22 @@ const pagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 0 })
 const isRejectionReasonValid = computed(() => rejectionReason.value.trim().length >= 5)
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', {
-    dateStyle: 'medium',
-    timeZone: 'Africa/Casablanca',
-  }).format(new Date(value))
+  return formatCampusDateTime(value, { dateStyle: 'medium' })
 }
 
 function formatTime(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', {
+  return formatCampusDateTime(value, {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-    timeZone: 'Africa/Casablanca',
-  }).format(new Date(value))
+  })
 }
 
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', {
+  return formatCampusDateTime(value, {
     dateStyle: 'short',
     timeStyle: 'short',
-    timeZone: 'Africa/Casablanca',
-  }).format(new Date(value))
+  })
 }
 
 async function loadPage(nextPage: number) {

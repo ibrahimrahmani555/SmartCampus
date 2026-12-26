@@ -122,6 +122,7 @@ import {
   type MyBooking,
 } from '../services/bookings'
 import { listRooms, type Room } from '../services/rooms'
+import { CAMPUS_TIMEZONE, campusDateInputValue, formatCampusDateTime } from '../utils/campusTime'
 
 const props = withDefaults(defineProps<{ embedded?: boolean; booking?: MyBooking }>(), { embedded: false })
 const emit = defineEmits<{ submitted: [] }>()
@@ -192,27 +193,19 @@ const form = reactive({
 })
 
 function campusToday() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
+  return campusDateInputValue()
 }
 
 function campusDate(value: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Casablanca',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(value))
-  const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]))
-  return `${values.year}-${values.month}-${values.day}`
+  return campusDateInputValue(new Date(value))
 }
 
 function campusTime(value: string) {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Casablanca',
+  return formatCampusDateTime(value, {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-  }).format(new Date(value))
+  }, CAMPUS_TIMEZONE)
 }
 
 function defaultBookingDate() {

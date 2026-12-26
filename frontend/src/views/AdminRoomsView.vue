@@ -69,6 +69,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import AppSidebar from '../components/AppSidebar.vue'
+import { formatCampusDateTime } from '../utils/campusTime'
 import { addRoomClosure, deleteRoomClosure, importRoomsCsv, listManagedRooms, listRoomClosures, saveRoom, setRoomActive, uploadRoomPhotos, type ManagedRoom, type RoomClosure, type RoomFormData } from '../services/adminRooms'
 
 const weekdayNames = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche']
@@ -92,7 +93,7 @@ async function setActive(room: ManagedRoom, active: boolean) { error.value = '';
 async function toggleClosure(room: ManagedRoom) { closureRoomId.value = closureRoomId.value === room.id ? '' : room.id; closureStart.value = ''; closureEnd.value = ''; closureReason.value = ''; if (closureRoomId.value) { closureLoading.value = true; try { closures.value = await listRoomClosures(room.id) } catch (reason) { error.value = reason instanceof Error ? reason.message : 'Les fermetures ne peuvent pas être chargées.' } finally { closureLoading.value = false } } }
 async function submitClosure(room: ManagedRoom) { error.value = ''; try { await addRoomClosure(room.id, closureStart.value, closureEnd.value, closureReason.value); notice.value = 'La fermeture a été enregistrée.'; closures.value = await listRoomClosures(room.id); await loadRooms() } catch (reason) { error.value = reason instanceof Error ? reason.message : 'La fermeture ne peut pas être enregistrée.' } }
 async function removeClosure(room: ManagedRoom, closureId: string) { error.value = ''; try { await deleteRoomClosure(room.id, closureId); closures.value = closures.value.filter((closure) => closure.id !== closureId); notice.value = 'La fermeture a été supprimée.'; await loadRooms() } catch (reason) { error.value = reason instanceof Error ? reason.message : 'La fermeture ne peut pas être supprimée.' } }
-function formatDate(value: string) { return new Intl.DateTimeFormat('fr-FR').format(new Date(value)) }
+function formatDate(value: string) { return formatCampusDateTime(value, { dateStyle: 'medium' }) }
 async function importCsv(event: Event) { const input = event.target as HTMLInputElement; const file = input.files?.[0]; if (!file) return; error.value = ''; report.value = null; try { report.value = await importRoomsCsv(file); notice.value = 'L’import est terminé.'; await loadRooms() } catch (reason) { error.value = reason instanceof Error ? reason.message : 'Le fichier ne peut pas être importé.' } finally { input.value = '' } }
 onMounted(() => { void loadRooms() })
 </script>

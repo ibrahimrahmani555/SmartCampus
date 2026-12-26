@@ -59,6 +59,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import AppSidebar from '../components/AppSidebar.vue'
+import { campusDateInputValue } from '../utils/campusTime'
 import { listRooms, getRoomCalendar, RoomsRequestError, type Room, type RoomCalendar, type RoomAvailabilityStatus } from '../services/rooms'
 
 const calendarText = {
@@ -82,13 +83,13 @@ const route = useRoute()
 const router = useRouter()
 const rooms = ref<Room[]>([])
 const selectedRoomId = ref(String(route.params.id))
-const weekStart = ref(getMonday(todayInCasablanca()))
+const weekStart = ref(getMonday(todayOnCampus()))
 const calendar = ref<RoomCalendar | null>(null)
 const loading = ref(true)
 const errorMessage = ref('')
 
-function todayInCasablanca() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
+function todayOnCampus() {
+  return campusDateInputValue()
 }
 
 function getMonday(date: string) {
@@ -146,7 +147,7 @@ async function shiftWeek(days: number) {
 }
 
 async function goToToday() {
-  weekStart.value = getMonday(todayInCasablanca())
+  weekStart.value = getMonday(todayOnCampus())
   await updateRoute()
   await loadCalendar()
 }

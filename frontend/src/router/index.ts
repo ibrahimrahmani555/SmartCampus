@@ -12,6 +12,7 @@ import WeeklySeriesBookingView from '../views/WeeklySeriesBookingView.vue'
 import PendingRequestsView from '../views/PendingRequestsView.vue'
 import TreatedRequestsView from '../views/TreatedRequestsView.vue'
 import AdminRoomsView from '../views/AdminRoomsView.vue'
+import SecurityJournalView from '../views/SecurityJournalView.vue'
 import { h } from 'vue'
 import { useAuth, type Permission } from '../composables/useAuth'
 
@@ -74,6 +75,7 @@ const router = createRouter({
     },
     { path: '/admin/requests/traitees', name: 'admin-treated-requests', component: TreatedRequestsView, meta: { requiresAuth: true, permission: 'requests:read' as Permission } },
     { path: '/admin/rooms', name: 'admin-rooms', component: AdminRoomsView, meta: { requiresAuth: true, permission: 'rooms:manage' as Permission } },
+    { path: '/admin/journal-securite', name: 'admin-security-journal', component: SecurityJournalView, meta: { requiresAuth: true, permission: 'requests:read' as Permission } },
     {
       path: '/access-denied',
       name: 'access-denied',

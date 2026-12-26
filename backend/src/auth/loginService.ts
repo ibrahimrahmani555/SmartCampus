@@ -47,7 +47,7 @@ export async function login(
     const failureCount = await attemptRepository.countRecentFailures(normalizedEmail)
     const maxFailedAttempts = Number(process.env.MAX_FAILED_ATTEMPTS ?? 5)
     const lockMinutes = Number(process.env.LOCK_MINUTES ?? 15)
-    if (failureCount === 3) logRepeatedLoginFailures(normalizedEmail, failureCount)
+    if (failureCount === 3) await logRepeatedLoginFailures(normalizedEmail, failureCount)
     if (failureCount >= maxFailedAttempts) {
       await userRepository.setLockedUntil?.(user.id, new Date(now.getTime() + lockMinutes * 60_000))
       return { success: false, reason: 'account_locked' }
