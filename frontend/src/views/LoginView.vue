@@ -68,7 +68,7 @@ async function submitLogin() {
   isSubmitting.value = true
   try {
     await login(email.value, password.value)
-    await router.push('/')
+    await router.push('/rooms')
   } catch (error) {
     if (error instanceof Error && 'status' in error && error.status === 423) {
       errorMessage.value = `${error.message} (15 min)`
