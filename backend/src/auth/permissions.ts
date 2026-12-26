@@ -49,3 +49,5 @@ export function requireRole(role: Role): MiddlewareHandler<{
     await next()
   }
 }
+
+export const requireAdministrator = requireRole('admin')

@@ -10,6 +10,8 @@ export interface WeeklySeriesInput {
   dateDebut: string
   dateFin: string
   motif: string
+  maxDurationMinutes?: number
+  openingHours?: Record<string, { open: string; close: string } | null>
 }
 
 export interface WeeklyOccurrence {
@@ -89,8 +91,14 @@ export function generateWeeklyOccurrences(input: WeeklySeriesInput): WeeklyOccur
     if (fin <= debut) {
       throw new WeeklySeriesInputError('end', 'END_AFTER_START', 'L’heure de fin doit être postérieure au début.')
     }
-    if (fin.getTime() - debut.getTime() > 4 * 60 * 60 * 1000) {
-      throw new WeeklySeriesInputError('end', 'MAX_DURATION', 'La durée maximale d’une réservation est de 4 heures.')
+    const maxDurationMinutes = input.maxDurationMinutes ?? 240
+    if (fin.getTime() - debut.getTime() > maxDurationMinutes * 60_000) {
+      throw new WeeklySeriesInputError('end', 'MAX_DURATION', `La durée maximale de réservation pour cette salle est de ${maxDurationMinutes} minutes.`)
+    }
+    const weekday = String(new Date(`${dateString}T00:00:00Z`).getUTCDay() || 7)
+    const dayHours = input.openingHours?.[weekday]
+    if (input.openingHours && weekday in input.openingHours && (!dayHours || input.start < dayHours.open || input.end > dayHours.close)) {
+      throw new WeeklySeriesInputError('end', 'OUTSIDE_OPENING_HOURS', 'Un créneau est en dehors des horaires d’ouverture de la salle.')
     }
     occurrences.push({ debut, fin })
   }

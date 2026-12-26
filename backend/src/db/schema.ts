@@ -10,6 +10,7 @@ import {
   unique,
   uuid,
   integer,
+  jsonb,
   primaryKey,
 } from 'drizzle-orm/pg-core'
 
@@ -80,9 +81,13 @@ export const rooms = pgTable(
     name: text('name').notNull(),
     building: text('building').notNull(),
     floor: integer('floor'),
+    accessiblePmr: boolean('accessible_pmr').notNull().default(false),
+    openingHours: jsonb('opening_hours').$type<Record<string, { open: string; close: string } | null>>().notNull().default(sql`'{}'::jsonb`),
+    maxDurationMinutes: integer('max_duration_minutes').notNull().default(240),
     capacity: integer('capacity').notNull(),
     equipment: text('equipment').array().notNull().default(sql`ARRAY[]::text[]`),
     imageUrl: text('image_url'),
+    photoUrls: text('photo_urls').array().notNull().default(sql`ARRAY[]::text[]`),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

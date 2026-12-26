@@ -114,7 +114,7 @@ const availabilityText = {
   status: {
     free: 'Libre',
     occupied: 'Occupée',
-    closed: 'Maintenance',
+    closed: 'Fermée',
   },
 } as const
 const buildingOptions = ['Bâtiment A', 'Bâtiment B']

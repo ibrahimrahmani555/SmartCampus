@@ -13,7 +13,7 @@ export const CALENDAR_END_HOUR = 20
 export type RoomAvailabilityStatus = 'free' | 'occupied' | 'closed'
 
 export interface ActiveRoomReader {
-  listActive(): Promise<Array<{ id: string; isActive: boolean }>>
+  listActive(): Promise<Array<{ id: string; isActive: boolean; openingHours?: Record<string, { open: string; close: string } | null> }>>
 }
 
 export interface RoomAvailabilityDependencies {
@@ -56,6 +56,12 @@ function overlaps(from: Date, to: Date, otherFrom: Date, otherTo: Date) {
   return otherFrom < to && otherTo > from
 }
 
+function outsideOpeningHours(date: string, start: string, end: string, hours?: Record<string, { open: string; close: string } | null>) {
+  const weekday = String(new Date(`${date}T00:00:00Z`).getUTCDay() || 7)
+  const day = hours?.[weekday]
+  return day ? start < day.open || end > day.close : day === null
+}
+
 export function createRoomAvailabilityService({
   occupancyReader = bookingOccupancyReader,
   closureReader = roomClosureReader,
@@ -78,7 +84,7 @@ export function createRoomAvailabilityService({
         .filter((room) => room.isActive)
         .map((room) => ({
           roomId: room.id,
-          status: closedRoomIds.has(room.id)
+          status: closedRoomIds.has(room.id) || outsideOpeningHours(date, start, end, room.openingHours)
             ? 'closed' as const
             : occupiedRoomIds.has(room.id)
               ? 'occupied' as const
@@ -109,7 +115,9 @@ export function createRoomAvailabilityService({
             const end = `${String(startHour + 1).padStart(2, '0')}:00`
             const slotFrom = campusDateTimeToUtc(date, start)
             const slotTo = campusDateTimeToUtc(date, end)
-            const status = closures.some((closure) => overlaps(slotFrom, slotTo, closure.from, closure.to))
+            const status = outsideOpeningHours(date, start, end, room.openingHours)
+              ? 'closed' as const
+              : closures.some((closure) => overlaps(slotFrom, slotTo, closure.from, closure.to))
               ? 'closed' as const
               : reservations.some((reservation) => overlaps(slotFrom, slotTo, reservation.from, reservation.to))
                 ? 'occupied' as const

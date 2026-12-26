@@ -49,6 +49,11 @@ function toRoomResponse(room: {
   capacity: number
   equipment: string[]
   imageUrl: string | null
+  photoUrls?: string[]
+  accessiblePmr?: boolean
+  openingHours?: Record<string, { open: string; close: string } | null>
+  maxDurationMinutes?: number
+  isActive?: boolean
   isFavorite?: unknown
 }) {
   return {
@@ -59,6 +64,11 @@ function toRoomResponse(room: {
     capacity: room.capacity,
     equipment: room.equipment,
     image_url: room.imageUrl,
+    ...(room.photoUrls !== undefined ? { photos: room.photoUrls } : {}),
+    ...(room.accessiblePmr !== undefined ? { accessiblePmr: room.accessiblePmr } : {}),
+    ...(room.openingHours !== undefined ? { openingHours: room.openingHours } : {}),
+    ...(room.maxDurationMinutes !== undefined ? { maxDurationMinutes: room.maxDurationMinutes } : {}),
+    ...(room.isActive !== undefined ? { isActive: room.isActive } : {}),
     ...(room.isFavorite !== undefined ? { isFavorite: room.isFavorite === true } : {}),
   }
 }
