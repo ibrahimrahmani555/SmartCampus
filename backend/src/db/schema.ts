@@ -22,6 +22,8 @@ export const bookingStatusEnum = pgEnum('booking_status', [
   'REFUSEE',
   'ANNULEE',
 ])
+export const emailJobTypeEnum = pgEnum('email_job_type', ['confirmation', 'reminder'])
+export const emailJobStatusEnum = pgEnum('email_job_status', ['pending', 'processing', 'sent', 'failed'])
 
 export const users = pgTable(
   'users',
@@ -172,6 +174,27 @@ export const bookings = pgTable(
     ),
     index('bookings_room_period_idx').on(table.roomId, table.debut, table.fin),
     index('bookings_user_id_idx').on(table.userId),
+  ],
+)
+
+export const emailJobs = pgTable(
+  'email_jobs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    type: emailJobTypeEnum('type').notNull(),
+    status: emailJobStatusEnum('status').notNull().default('pending'),
+    availableAt: timestamp('available_at', { withTimezone: true }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    lockedAt: timestamp('locked_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('email_jobs_booking_type_unique').on(table.bookingId, table.type),
+    index('email_jobs_status_available_idx').on(table.status, table.availableAt),
   ],
 )
 

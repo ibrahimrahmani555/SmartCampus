@@ -14,6 +14,7 @@ import { adminRoutes } from './admin/adminRoutes.js'
 import { bookingRoutes } from './booking/bookingRoutes.js'
 import { roomRoutes } from './room/roomRoutes.js'
 import { readRoomPhoto } from './admin/adminRoomRoutes.js'
+import { startEmailWorker } from './booking/bookingEmailJobs.js'
 
 const app = new Hono()
 const loginBodySchema = z.object({ email: z.email(), password: z.string().min(1) })
@@ -134,6 +135,7 @@ const entryFile = process.argv[1] ? resolve(process.argv[1]) : ''
 const isMain = entryFile === currentFile
 
 if (isMain) {
+  startEmailWorker()
   serve(
     {
       fetch: app.fetch,

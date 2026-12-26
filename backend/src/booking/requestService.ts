@@ -3,6 +3,7 @@ import { db } from '../db/index.js'
 import { bookings, rooms, users } from '../db/schema.js'
 import * as bookingRepository from './bookingRepository.js'
 import { REQUEST_APPROVED_EVENT, requestEvents, type RequestApprovedEvent } from './requestEvents.js'
+import { enqueueBookingEmails } from './bookingEmailJobs.js'
 
 const alreadyProcessedMessage = 'Cette demande a déjà été traitée.'
 
@@ -150,6 +151,7 @@ export async function approve(bookingId: string, adminId: string) {
 
       if (!updated) throw new RequestAlreadyProcessedError()
       approvedBookings.push(updated)
+      await enqueueBookingEmails(tx, { id: updated.id, debut: updated.debut }, decidedAt)
     }
 
     return { bookings: approvedBookings, decidedAt }

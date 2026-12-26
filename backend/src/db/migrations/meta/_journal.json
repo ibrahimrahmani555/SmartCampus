@@ -113,6 +113,13 @@
       "when": 1797521902000,
       "tag": "0015_session_role_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798300000000,
+      "tag": "0016_email_jobs",
+      "breakpoints": true
     }
   ]
 }

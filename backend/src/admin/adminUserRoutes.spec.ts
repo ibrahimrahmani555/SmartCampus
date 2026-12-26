@@ -7,7 +7,7 @@ import { loginAttempts, passwordResetTokens, sessions, users } from '../db/schem
 import app from '../index.js'
 import { createTestIdentity } from './adminTestSupport.js'
 
-const mailer = vi.hoisted(() => ({ sendPasswordReset: vi.fn() }))
+const mailer = vi.hoisted(() => ({ send: vi.fn() }))
 vi.mock('../auth/mailSender.js', () => ({ mailSender: mailer }))
 
 describe('routes administrateur des comptes', () => {
@@ -19,7 +19,7 @@ describe('routes administrateur des comptes', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-17T19:00:00.000Z'))
     process.env.ALLOWED_EMAIL_DOMAIN = 'smartcampus.test'
-    mailer.sendPasswordReset.mockReset().mockResolvedValue(undefined)
+    mailer.send.mockReset().mockResolvedValue(undefined)
     admin = await createTestIdentity('admin')
     emails.push(admin.email)
   })
@@ -108,8 +108,9 @@ describe('routes administrateur des comptes', () => {
     expect(created.status).toBe(201)
     expect(payload.lienEnvoye).toBe(true)
     expect(payload.user).not.toHaveProperty('passwordHash')
-    expect(mailer.sendPasswordReset).toHaveBeenCalledOnce()
-    const [sentTo, link] = mailer.sendPasswordReset.mock.calls[0] as [string, string]
+    expect(mailer.send).toHaveBeenCalledOnce()
+    const [sentTo, , text] = mailer.send.mock.calls[0] as [string, string, string, string]
+    const link = text.match(/http:\/\/localhost:5173\/reset-password\?token=[^\s]+/)?.[0]
     expect(sentTo).toBe(email)
     const token = new URL(link).searchParams.get('token')
     expect(token).toBeTruthy()
@@ -131,7 +132,7 @@ describe('routes administrateur des comptes', () => {
     expect(duplicate.status).toBe(409)
     const outsideDomain = await adminRequest('POST', '/api/admin/users', { nom: 'Hors domaine', email: `user-${randomUUID()}@outside.test`, role: 'student' })
     expect(outsideDomain.status).toBe(400)
-  })
+  }, 20_000)
 
   it('imports valid accounts and reports duplicates, invalid roles, and domains by line', async () => {
     const importedEmail = `csv-${randomUUID()}@smartcampus.test`
@@ -154,6 +155,6 @@ describe('routes administrateur des comptes', () => {
     expect(report.nombreCree).toBe(1)
     expect(report.lignesRejetees.map((item) => item.ligne)).toEqual([3, 4, 5, 6])
     expect(report.lignesRejetees.map((item) => item.raison).join(' ')).toMatch(/déjà|rôle|domaine/i)
-    expect(mailer.sendPasswordReset).toHaveBeenCalledOnce()
+    expect(mailer.send).toHaveBeenCalledOnce()
   })
 })

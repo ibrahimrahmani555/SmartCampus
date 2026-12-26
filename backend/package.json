@@ -22,13 +22,14 @@
     "dotenv": "^17.2.3",
     "drizzle-orm": "^0.44.7",
     "hono": "^4.10.5",
+    "nodemailer": "^11.3.0",
     "pg": "^8.16.3",
-    "resend": "^6.34.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^24.13.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.15.5",
     "@vitest/coverage-v8": "^4.1.12",
     "drizzle-kit": "^0.31.5",
