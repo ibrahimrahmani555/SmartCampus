@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/index.js'
-import { bookings, rooms, users } from '../db/schema.js'
+import { bookings, emailJobs, rooms, users } from '../db/schema.js'
 import { BookingConflictError, hasConflict } from './bookingRepository.js'
 import {
   BOOKING_APPROVED_EVENT,
@@ -91,6 +91,8 @@ describe('requestService', () => {
         decidedAt: expect.any(Date),
       })
       expect(await hasConflict(roomId, start, end)).toBe(true)
+      expect(await db.select({ type: emailJobs.type }).from(emailJobs).where(eq(emailJobs.bookingId, request.id)))
+        .toEqual(expect.arrayContaining([{ type: 'confirmation' }, { type: 'reminder' }]))
       expect(events).toEqual([{
         bookingId: request.id,
         requesterId,
@@ -239,6 +241,10 @@ describe('requestService', () => {
     expect(occurrences.every((occurrence) => (
       occurrence.statut === 'APPROUVEE' && occurrence.decidedBy === adminId && occurrence.decidedAt
     ))).toBe(true)
+    for (const occurrence of occurrences) {
+      expect(await db.select({ type: emailJobs.type }).from(emailJobs).where(eq(emailJobs.bookingId, occurrence.id)))
+        .toEqual(expect.arrayContaining([{ type: 'confirmation' }, { type: 'reminder' }]))
+    }
     await expect(approve(second.id, adminId)).rejects.toBeInstanceOf(RequestAlreadyProcessedError)
   })
 

@@ -7,7 +7,7 @@ const user = { id: '11111111-1111-4111-8111-111111111111', email: 'student@campu
 describe('password reset', () => {
   const findActiveUserByEmail = vi.fn()
   const createToken = vi.fn()
-  const sendPasswordReset = vi.fn()
+  const send = vi.fn()
   const findValidToken = vi.fn()
   const consumeTokenAndUpdatePassword = vi.fn()
 
@@ -19,10 +19,10 @@ describe('password reset', () => {
   it('creates only a token hash and sends the reset link for an active account', async () => {
     findActiveUserByEmail.mockResolvedValue(user)
     const message = await requestReset(user.email, {
-      findActiveUserByEmail, createToken, mailer: { sendPasswordReset },
+      findActiveUserByEmail, createToken, mailer: { send },
     })
     const [userId, tokenHash, expiresAt] = createToken.mock.calls[0]
-    const link = sendPasswordReset.mock.calls[0][1] as string
+    const link = (send.mock.calls[0][2] as string).match(/http:\/\/localhost:5173\/reset-password\?token=[^\s]+/)?.[0]
     const token = new URL(link).searchParams.get('token')
 
     expect(message).toBe('Si ce compte existe, un e-mail a été envoyé')
@@ -32,16 +32,17 @@ describe('password reset', () => {
     expect(expiresAt.getTime()).toBeGreaterThan(Date.now() + 59 * 60_000)
     expect(expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 60 * 60_000)
     expect(link).toMatch(/^http:\/\/localhost:5173\/reset-password\?token=/)
+    expect(send.mock.calls[0]).toHaveLength(4)
   })
 
   it('returns the same response without creating a token for an unknown account', async () => {
     findActiveUserByEmail.mockResolvedValue(undefined)
     const result = await requestReset('missing@campus.edu', {
-      findActiveUserByEmail, createToken, mailer: { sendPasswordReset },
+      findActiveUserByEmail, createToken, mailer: { send },
     })
     expect(result).toBe('Si ce compte existe, un e-mail a été envoyé')
     expect(createToken).not.toHaveBeenCalled()
-    expect(sendPasswordReset).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('updates the password and consumes a valid token', async () => {

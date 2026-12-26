@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { passwordSchema } from './passwordRules.js'
 import { hashPassword } from './passwordService.js'
-import { mailSender, type MailSender } from './mailSender.js'
+import { mailSender, type EmailService } from './mailSender.js'
 import * as repository from './passwordResetRepository.js'
 
 const RESET_MESSAGE = 'Si ce compte existe, un e-mail a été envoyé'
@@ -24,16 +24,32 @@ export function hashResetToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character]!)
+}
+
 export async function sendPasswordResetLink(
   user: { id: string; email: string },
-  dependencies: { mailer?: MailSender; createToken?: typeof repository.createToken } = {},
+  dependencies: { mailer?: EmailService; createToken?: typeof repository.createToken } = {},
 ): Promise<void> {
   const token = randomBytes(32).toString('hex')
   await (dependencies.createToken ?? repository.createToken)(user.id, hashResetToken(token), new Date(Date.now() + 60 * 60_000))
   const baseUrl = (process.env.APP_BASE_URL ?? 'http://localhost:5173').replace(/\/$/, '')
   const link = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`
   try {
-    await (dependencies.mailer ?? mailSender).sendPasswordReset(user.email, link)
+    const escapedLink = escapeHtml(link)
+    await (dependencies.mailer ?? mailSender).send(
+      user.email,
+      'Réinitialisation de votre mot de passe SmartCampus',
+      `Vous avez demandé à réinitialiser votre mot de passe SmartCampus.\n\nChoisir un nouveau mot de passe : ${link}\n\nCe lien expire dans une heure. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.`,
+      `<p>Vous avez demandé à réinitialiser votre mot de passe SmartCampus.</p><p><a href="${escapedLink}">Choisir un nouveau mot de passe</a></p><p>Ce lien expire dans une heure. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.</p>`,
+    )
   } catch {
     throw new PasswordResetEmailDeliveryError()
   }
@@ -41,7 +57,7 @@ export async function sendPasswordResetLink(
 
 export async function requestReset(
   email: string,
-  dependencies: { mailer?: MailSender; findActiveUserByEmail?: typeof repository.findActiveUserByEmail; createToken?: typeof repository.createToken } = {},
+  dependencies: { mailer?: EmailService; findActiveUserByEmail?: typeof repository.findActiveUserByEmail; createToken?: typeof repository.createToken } = {},
 ): Promise<string> {
   const user = await (dependencies.findActiveUserByEmail ?? repository.findActiveUserByEmail)(email)
   if (!user) return RESET_MESSAGE
