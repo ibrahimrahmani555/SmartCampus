@@ -63,6 +63,18 @@ function seriesInputErrorResponse(error: WeeklySeriesInputError) {
   }
 }
 
+function roomHoursProblem(room: Awaited<ReturnType<typeof roomService.getRoom>>, date: string, start: string, end: string) {
+  if (!room) return { code: 'ROOM_NOT_FOUND', message: 'Salle introuvable ou inactive.' }
+  if ((new Date(`${date}T00:00:00Z`).getUTCDay() || 7) in room.openingHours) {
+    const day = room.openingHours[String(new Date(`${date}T00:00:00Z`).getUTCDay() || 7)]
+    if (!day || start < day.open || end > day.close) return { code: 'ROOM_CLOSED', message: 'Ce créneau est en dehors des horaires d’ouverture de la salle.' }
+  }
+  if ((campusDateTimeToUtc(date, end).getTime() - campusDateTimeToUtc(date, start).getTime()) > room.maxDurationMinutes * 60_000) {
+    return { code: 'BOOKING_TOO_LONG', message: `La durée maximale de réservation pour cette salle est de ${room.maxDurationMinutes} minutes.` }
+  }
+  return undefined
+}
+
 function parseWeeklySeries(body: unknown):
   | { success: true; data: WeeklySeriesInput }
   | { success: false; response: { code: string; message: string; fieldErrors: Record<string, string> } } {
@@ -129,7 +141,7 @@ bookingRoutes.post('/series/preview', requirePermission('bookings:series'), asyn
   }
 
   try {
-    const occurrences = await previewWeeklySeries(parsed.data)
+    const occurrences = await previewWeeklySeries({ ...parsed.data, maxDurationMinutes: room.maxDurationMinutes, openingHours: room.openingHours })
     return c.json({
       occurrences: occurrences.map((occurrence) => ({
         debut: occurrence.debut.toISOString(),
@@ -166,9 +178,12 @@ bookingRoutes.post('/series', requirePermission('bookings:series'), async (c) =>
     }, 400)
   }
   const { selectedDebuts, ...seriesInput } = parsed.data
+  const room = await roomService.getRoom(parsed.data.roomId)
+  if (!room) return c.json({ code: 'ROOM_NOT_FOUND', message: 'Salle introuvable ou inactive.' }, 404)
+  const roomSeriesInput = { ...seriesInput, maxDurationMinutes: room.maxDurationMinutes, openingHours: room.openingHours }
 
   try {
-    const occurrences = selectWeeklyOccurrences(seriesInput, selectedDebuts)
+    const occurrences = selectWeeklyOccurrences(roomSeriesInput, selectedDebuts)
     const bookings = await bookingRepository.createWeeklyBookingSeries(
       occurrences.map(({ debut, fin }) => ({
         userId: c.get('user').id,
@@ -309,10 +324,14 @@ bookingRoutes.patch('/:id', async (c) => {
       fieldErrors: { date: 'FUTURE_SLOT', start: 'FUTURE_SLOT' },
     }, 422)
   }
-  if (fin.getTime() - debut.getTime() > 4 * 60 * 60 * 1000) {
+  const roomProblem = roomHoursProblem(room, date, start, end)
+  if (roomProblem?.code === 'ROOM_CLOSED') {
+    return c.json({ code: roomProblem.code, message: roomProblem.message, fieldErrors: { roomId: 'ROOM_CLOSED' } }, 409)
+  }
+  if (roomProblem) {
     return c.json({
-      code: 'BOOKING_TOO_LONG',
-      message: 'La durée maximale d’une réservation est de 4 heures.',
+      code: roomProblem.code,
+      message: roomProblem.message,
       fieldErrors: { end: 'MAX_DURATION' },
     }, 422)
   }
@@ -409,10 +428,14 @@ bookingRoutes.post('/', async (c) => {
       fieldErrors: { date: 'FUTURE_SLOT', start: 'FUTURE_SLOT' },
     }, 422)
   }
-  if (fin.getTime() - debut.getTime() > 4 * 60 * 60 * 1000) {
+  const roomProblem = roomHoursProblem(room, date, start, end)
+  if (roomProblem?.code === 'ROOM_CLOSED') {
+    return c.json({ code: roomProblem.code, message: roomProblem.message, fieldErrors: { roomId: 'ROOM_CLOSED' } }, 409)
+  }
+  if (roomProblem) {
     return c.json({
-      code: 'BOOKING_TOO_LONG',
-      message: 'La durée maximale d’une réservation est de 4 heures.',
+      code: roomProblem.code,
+      message: roomProblem.message,
       fieldErrors: { end: 'MAX_DURATION' },
     }, 422)
   }

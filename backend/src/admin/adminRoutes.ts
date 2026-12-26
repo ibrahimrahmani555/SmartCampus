@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { requireRole } from '../auth/permissions.js'
+import { requireAdministrator } from '../auth/permissions.js'
 import { requireSession, type AuthUser } from '../auth/sessionMiddleware.js'
 import * as bookingRepository from '../booking/bookingRepository.js'
 import {
@@ -12,6 +12,7 @@ import {
   reject,
 } from '../booking/requestService.js'
 import * as adminRequestRepository from './adminRequestRepository.js'
+import { adminRoomRoutes } from './adminRoomRoutes.js'
 
 const dateSchema = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -46,7 +47,8 @@ const treatedRequestsQuerySchema = z.object({
 export const adminRoutes = new Hono<{ Variables: { user: AuthUser } }>()
 
 adminRoutes.use('*', requireSession)
-adminRoutes.use('*', requireRole('admin'))
+adminRoutes.use('*', requireAdministrator)
+adminRoutes.route('/rooms', adminRoomRoutes)
 
 function invalidRejectionReason(c: Context<{ Variables: { user: AuthUser } }>) {
   return c.json({

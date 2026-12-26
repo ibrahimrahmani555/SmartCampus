@@ -45,7 +45,7 @@
           :class="{
             'room-card__status--available': status === 'Libre',
             'room-card__status--occupied': status === 'Occupée',
-            'room-card__status--closed': status === 'Maintenance',
+            'room-card__status--closed': status === 'Fermée',
           }"
         >
           <span class="room-card__status-dot" aria-hidden="true"></span>
@@ -108,7 +108,7 @@ const props = defineProps<{
   floor: number | null
   name: string
   capacity: number
-  status: 'Libre' | 'Occupée' | 'Maintenance'
+  status: 'Libre' | 'Occupée' | 'Fermée'
   equipments: string[]
   description: string
   isFavorite: boolean

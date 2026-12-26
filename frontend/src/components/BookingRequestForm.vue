@@ -3,19 +3,11 @@
     :is="embedded ? 'div' : 'main'"
     class="booking-page"
     :class="{ 'booking-page--embedded': embedded }"
-    :lang="locale"
-    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+    lang="fr"
+    dir="ltr"
   >
     <header v-if="!embedded" class="booking-header">
       <RouterLink class="back-link" to="/rooms">{{ text.back }}</RouterLink>
-      <label class="language-picker">
-        <span>{{ text.language }}</span>
-        <select v-model="locale" :aria-label="text.language">
-          <option value="fr">Français</option>
-          <option value="ar">العربية</option>
-          <option value="en">English</option>
-        </select>
-      </label>
     </header>
 
     <section class="booking-card" aria-labelledby="booking-title">
@@ -134,7 +126,6 @@ import { listRooms, type Room } from '../services/rooms'
 const props = withDefaults(defineProps<{ embedded?: boolean; booking?: MyBooking }>(), { embedded: false })
 const emit = defineEmits<{ submitted: [] }>()
 
-type Locale = 'fr' | 'ar' | 'en'
 type BookingField = 'roomId' | 'date' | 'start' | 'end' | 'motif'
 
 const translations = {
@@ -167,87 +158,16 @@ const translations = {
     invalidTime: 'Veuillez choisir une heure valide.',
     futureSlot: 'Le créneau doit commencer dans le futur.',
     endAfterStart: 'L’heure de fin doit être postérieure à l’heure de début.',
-    maxDuration: 'La durée maximale est de 4 heures.',
+    maxDuration: 'La durée maximale configurée pour cette salle est dépassée.',
     roomClosed: 'Cette salle est fermée sur ce créneau.',
     roomNotFound: 'Salle introuvable ou inactive.',
     conflict: 'La salle est déjà réservée sur ce créneau.',
     genericError: 'La demande de réservation a échoué. Réessayez.',
   },
-  ar: {
-    back: 'العودة إلى القاعات',
-    language: 'اللغة',
-    eyebrow: 'حجز',
-    title: 'طلب حجز قاعة',
-    intro: 'اختر موعداً واذكر سبب الطلب.',
-    editTitle: 'تعديل الحجز',
-    editIntro: 'عدّل تفاصيل طلبك أو اقترح موعداً جديداً.',
-    loadingRooms: 'جارٍ تحميل القاعات…',
-    noRooms: 'لا توجد قاعات نشطة متاحة.',
-    roomLoadError: 'تعذر تحميل القاعات حالياً.',
-    room: 'القاعة',
-    chooseRoom: 'اختر قاعة',
-    date: 'التاريخ',
-    start: 'وقت البداية',
-    end: 'وقت النهاية',
-    reason: 'سبب الحجز',
-    submit: 'إرسال الطلب',
-    submitting: 'جارٍ الإرسال…',
-    success: 'تم إرسال الطلب، وهو بانتظار الموافقة',
-    editSubmit: 'حفظ التعديلات',
-    editSubmitting: 'جارٍ الحفظ…',
-    pendingEditSuccess: 'تم تعديل الطلب، وما زال بانتظار الموافقة.',
-    proposalSuccess: 'تم إرسال التعديل للموافقة. ما زال حجزك الحالي مؤكداً.',
-    required: 'هذا الحقل مطلوب.',
-    invalidDate: 'يرجى اختيار تاريخ صالح.',
-    invalidTime: 'يرجى اختيار وقت صالح.',
-    futureSlot: 'يجب أن يبدأ الموعد في المستقبل.',
-    endAfterStart: 'يجب أن يكون وقت النهاية بعد وقت البداية.',
-    maxDuration: 'المدة القصوى هي أربع ساعات.',
-    roomClosed: 'القاعة مغلقة في هذا الموعد.',
-    roomNotFound: 'القاعة غير موجودة أو غير نشطة.',
-    conflict: 'القاعة محجوزة بالفعل في هذا الموعد.',
-    genericError: 'تعذر إرسال الطلب. يرجى المحاولة مجدداً.',
-  },
-  en: {
-    back: 'Back to rooms',
-    language: 'Language',
-    eyebrow: 'Booking',
-    title: 'Request a room',
-    intro: 'Choose a time slot and provide a reason for your request.',
-    editTitle: 'Edit booking',
-    editIntro: 'Edit your request or propose a new time slot.',
-    loadingRooms: 'Loading rooms…',
-    noRooms: 'No active rooms are available.',
-    roomLoadError: 'Rooms cannot be loaded right now.',
-    room: 'Room',
-    chooseRoom: 'Choose a room',
-    date: 'Date',
-    start: 'Start time',
-    end: 'End time',
-    reason: 'Reason for booking',
-    submit: 'Send request',
-    submitting: 'Sending…',
-    success: 'Request sent, awaiting approval',
-    editSubmit: 'Save changes',
-    editSubmitting: 'Saving…',
-    pendingEditSuccess: 'Request updated and still awaiting approval.',
-    proposalSuccess: 'Change sent for approval. Your current booking remains confirmed.',
-    required: 'This field is required.',
-    invalidDate: 'Choose a valid date.',
-    invalidTime: 'Choose a valid time.',
-    futureSlot: 'The booking must start in the future.',
-    endAfterStart: 'The end time must be after the start time.',
-    maxDuration: 'The maximum booking duration is 4 hours.',
-    roomClosed: 'This room is closed during this time slot.',
-    roomNotFound: 'Room not found or inactive.',
-    conflict: 'The room is already booked for this time slot.',
-    genericError: 'The booking request failed. Please try again.',
-  },
 } as const
 
 const route = useRoute()
-const locale = ref<Locale>('fr')
-const text = computed(() => translations[locale.value])
+const text = computed(() => translations.fr)
 const editing = computed(() => props.booking !== undefined)
 const rooms = ref<Room[]>([])
 const roomsLoading = ref(true)
@@ -465,15 +385,7 @@ async function submit() {
   text-underline-offset: 3px;
 }
 
-.language-picker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--booking-muted);
-  font-size: 0.875rem;
-}
 
-.language-picker select,
 .field input,
 .field select,
 .field textarea {
@@ -486,11 +398,6 @@ async function submit() {
   font: inherit;
 }
 
-.language-picker select {
-  width: auto;
-  min-height: 42px;
-  padding: 8px;
-}
 
 .booking-card {
   padding: clamp(20px, 5vw, 40px);
@@ -597,11 +504,7 @@ h1 {
   opacity: 0.65;
 }
 
-[dir='rtl'] .field input,
-[dir='rtl'] .field select,
-[dir='rtl'] .field textarea {
-  text-align: right;
-}
+
 
 @media (prefers-color-scheme: dark) {
   .booking-page:not(.booking-page--embedded) {
@@ -632,14 +535,6 @@ h1 {
   .booking-header {
     margin-bottom: 22px;
   }
-
-  .language-picker {
-    gap: 5px;
-    font-size: 0.78rem;
-  }
-
-  .time-fields {
-    grid-template-columns: 1fr;
-  }
 }
-</style>
+
+  </style>

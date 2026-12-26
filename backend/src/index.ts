@@ -13,6 +13,7 @@ import { requireSession, sessionCookie } from './auth/sessionMiddleware.js'
 import { adminRoutes } from './admin/adminRoutes.js'
 import { bookingRoutes } from './booking/bookingRoutes.js'
 import { roomRoutes } from './room/roomRoutes.js'
+import { readRoomPhoto } from './admin/adminRoomRoutes.js'
 
 const app = new Hono()
 const loginBodySchema = z.object({ email: z.email(), password: z.string().min(1) })
@@ -21,6 +22,15 @@ const passwordResetConfirmSchema = z.object({ token: z.string().min(1), newPassw
 
 app.get('/api/health', (c) => {
   return c.json({ status: 'ok' })
+})
+
+app.get('/api/room-photos/:name', async (c) => {
+  const photo = await readRoomPhoto(c.req.param('name'))
+  if (!photo) return c.notFound()
+  const extension = c.req.param('name').split('.').pop()
+  c.header('Content-Type', extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg')
+  c.header('Cache-Control', 'public, max-age=31536000, immutable')
+  return c.body(new Uint8Array(photo))
 })
 
 app.post('/api/auth/password-reset/request', async (c) => {

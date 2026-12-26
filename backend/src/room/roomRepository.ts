@@ -35,6 +35,10 @@ export async function listActive(filters: RoomFilters = {}, userId?: string) {
       capacity: rooms.capacity,
       equipment: rooms.equipment,
       imageUrl: rooms.imageUrl,
+      photoUrls: rooms.photoUrls,
+      accessiblePmr: rooms.accessiblePmr,
+      openingHours: rooms.openingHours,
+      maxDurationMinutes: rooms.maxDurationMinutes,
       isActive: rooms.isActive,
       createdAt: rooms.createdAt,
       isFavorite: favoriteExists ?? sql<boolean>`false`,
@@ -49,6 +53,25 @@ export async function findById(id: string) {
     .from(rooms)
     .where(and(eq(rooms.id, id), eq(rooms.isActive, true)))
     .limit(1)
+  return room
+}
+
+export async function listForAdministration() {
+  return db.select().from(rooms).orderBy(rooms.building, rooms.name)
+}
+
+export async function createRoom(input: typeof rooms.$inferInsert) {
+  const [room] = await db.insert(rooms).values(input).returning()
+  return room
+}
+
+export async function updateRoom(id: string, input: Partial<typeof rooms.$inferInsert>) {
+  const [room] = await db.update(rooms).set(input).where(eq(rooms.id, id)).returning()
+  return room
+}
+
+export async function findRoomIncludingInactive(id: string) {
+  const [room] = await db.select().from(rooms).where(eq(rooms.id, id)).limit(1)
   return room
 }
 

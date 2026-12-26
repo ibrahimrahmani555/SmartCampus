@@ -92,6 +92,13 @@
       "when": 1797521901997,
       "tag": "0012_add_user_display_name",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797521901998,
+      "tag": "0013_admin_room_management",
+      "breakpoints": true
     }
   ]
 }

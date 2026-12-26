@@ -50,6 +50,10 @@
         <span aria-hidden="true">✓</span>
         Demandes traitées
       </RouterLink>
+      <RouterLink v-if="auth.can('rooms:manage')" class="sidebar__link" to="/admin/rooms">
+        <span aria-hidden="true">▦</span>
+        Gestion des salles
+      </RouterLink>
     </nav>
     <p v-if="countUnavailable && auth.can('requests:read')" class="sidebar__count-error" role="status">
       Le nombre de demandes en attente est indisponible.
