@@ -7,6 +7,17 @@ export type LoginResult =
   | { success: true; user: NonNullable<Awaited<ReturnType<typeof findByEmail>>> }
   | { success: false; reason: 'invalid_credentials' | 'disabled_account' | 'unauthorized_domain' | 'account_locked' }
 
+export function isAllowedInstitutionalEmail(email: string) {
+  const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAIN ?? '')
+    .split(',')
+    .map((domain) => domain.trim().toLowerCase().replace(/^@/, ''))
+    .filter(Boolean)
+  if (process.env.NODE_ENV !== 'production') allowedDomains.push('gmail.com')
+  const normalizedEmail = email.trim().toLowerCase()
+  const emailDomain = normalizedEmail.split('@').at(-1)
+  return allowedDomains.length === 0 || allowedDomains.includes(emailDomain ?? '')
+}
+
 type UserRepository = { findByEmail: typeof findByEmail; setLockedUntil?: typeof setLockedUntil }
 type AttemptRepository = {
   recordAttempt: typeof recordAttempt
@@ -19,16 +30,8 @@ export async function login(
   userRepository: UserRepository = { findByEmail },
   attemptRepository: AttemptRepository = { recordAttempt, countRecentFailures },
 ): Promise<LoginResult> {
-  const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAIN ?? '')
-    .split(',')
-    .map((domain) => domain.trim().toLowerCase().replace(/^@/, ''))
-    .filter(Boolean)
-  // Permit personal Gmail accounts in local development, even with a stale shell env value.
-  if (process.env.NODE_ENV !== 'production') allowedDomains.push('gmail.com')
   const normalizedEmail = email.trim().toLowerCase()
-  const emailDomain = normalizedEmail.split('@').at(-1)
-
-  if (allowedDomains.length > 0 && !allowedDomains.includes(emailDomain ?? '')) {
+  if (!isAllowedInstitutionalEmail(normalizedEmail)) {
     return { success: false, reason: 'unauthorized_domain' }
   }
 

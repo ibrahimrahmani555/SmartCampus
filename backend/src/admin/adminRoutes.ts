@@ -14,6 +14,7 @@ import {
 import * as adminRequestRepository from './adminRequestRepository.js'
 import { adminRoomRoutes } from './adminRoomRoutes.js'
 import { adminSecurityRoutes } from './adminSecurityRoutes.js'
+import { adminUserRoutes } from './adminUserRoutes.js'
 
 const dateSchema = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -51,6 +52,7 @@ adminRoutes.use('*', requireSession)
 adminRoutes.use('*', requireAdministrator)
 adminRoutes.route('/rooms', adminRoomRoutes)
 adminRoutes.route('/journal-securite', adminSecurityRoutes)
+adminRoutes.route('/users', adminUserRoutes)
 
 function invalidRejectionReason(c: Context<{ Variables: { user: AuthUser } }>) {
   return c.json({

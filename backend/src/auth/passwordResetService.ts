@@ -13,8 +13,30 @@ export class PasswordResetError extends Error {
   }
 }
 
+export class PasswordResetEmailDeliveryError extends Error {
+  constructor() {
+    super('Le lien ne peut pas être envoyé pour le moment.')
+    this.name = 'PasswordResetEmailDeliveryError'
+  }
+}
+
 export function hashResetToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
+}
+
+export async function sendPasswordResetLink(
+  user: { id: string; email: string },
+  dependencies: { mailer?: MailSender; createToken?: typeof repository.createToken } = {},
+): Promise<void> {
+  const token = randomBytes(32).toString('hex')
+  await (dependencies.createToken ?? repository.createToken)(user.id, hashResetToken(token), new Date(Date.now() + 60 * 60_000))
+  const baseUrl = (process.env.APP_BASE_URL ?? 'http://localhost:5173').replace(/\/$/, '')
+  const link = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`
+  try {
+    await (dependencies.mailer ?? mailSender).sendPasswordReset(user.email, link)
+  } catch {
+    throw new PasswordResetEmailDeliveryError()
+  }
 }
 
 export async function requestReset(
@@ -23,12 +45,7 @@ export async function requestReset(
 ): Promise<string> {
   const user = await (dependencies.findActiveUserByEmail ?? repository.findActiveUserByEmail)(email)
   if (!user) return RESET_MESSAGE
-
-  const token = randomBytes(32).toString('hex')
-  await (dependencies.createToken ?? repository.createToken)(user.id, hashResetToken(token), new Date(Date.now() + 60 * 60_000))
-  const baseUrl = (process.env.APP_BASE_URL ?? 'http://localhost:5173').replace(/\/$/, '')
-  const link = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`
-  await (dependencies.mailer ?? mailSender).sendPasswordReset(user.email, link)
+  await sendPasswordResetLink(user, dependencies)
   return RESET_MESSAGE
 }
 

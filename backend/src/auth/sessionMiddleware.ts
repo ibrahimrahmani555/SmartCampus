@@ -30,7 +30,7 @@ export const requireSession: MiddlewareHandler<{
       path: '/',
       expires: expiresAt,
     })
-    c.set('user', { id: result.user.id, email: result.user.email, role: result.user.role })
+    c.set('user', { id: result.user.id, email: result.user.email, role: result.session.roleAtLogin ?? result.user.role })
     await next()
   } catch {
     deleteCookie(c, sessionCookie, { path: '/' })
