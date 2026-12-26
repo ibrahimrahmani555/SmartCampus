@@ -128,6 +128,8 @@ export async function approve(bookingId: string, adminId: string) {
               proposedDebut: null,
               proposedFin: null,
               proposedMotif: null,
+              confirmationEnvoyeeAt: null,
+              rappelEnvoyeAt: null,
               motifRefus: null,
               decidedBy: adminId,
               decidedAt,

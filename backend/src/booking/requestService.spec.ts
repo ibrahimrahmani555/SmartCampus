@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/index.js'
 import { bookings, emailJobs, rooms, users } from '../db/schema.js'
@@ -320,6 +320,9 @@ describe('requestService', () => {
       ])
       expect([firstResult[0]?.statut, secondResult[0]?.statut].filter((status) => status === 'APPROUVEE'))
         .toHaveLength(1)
+      const queuedJobs = await db.select().from(emailJobs)
+        .where(inArray(emailJobs.bookingId, [first.id, second.id]))
+      expect(queuedJobs).toHaveLength(2)
     } finally {
       requestEvents.off(REQUEST_APPROVED_EVENT, onApproved)
     }
