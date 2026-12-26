@@ -127,6 +127,20 @@
       "when": 1798300000001,
       "tag": "0017_booking_email_markers",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798300000002,
+      "tag": "0018_booking_decision_views",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798300000003,
+      "tag": "0019_remove_booking_decision_views",
+      "breakpoints": true
     }
   ]
 }

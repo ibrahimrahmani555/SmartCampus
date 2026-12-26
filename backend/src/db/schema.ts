@@ -214,6 +214,7 @@ export const userFavorites = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.roomId] })],
 )
 
+
 export const usersRelations = relations(users, ({ many }) => ({
   bookings: many(bookings),
 }))
