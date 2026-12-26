@@ -512,34 +512,6 @@ h1 {
   text-align: center;
 }
 
-@media (prefers-color-scheme: dark) {
-  .admin-page {
-    --page-bg: #111b18;
-    --admin-surface: #1c2924;
-    --admin-text: #edf2e9;
-    --admin-muted: #bac4b8;
-    --admin-border: #39453d;
-  }
-
-  .notice {
-    border-color: #386646;
-    background: #17291d;
-    color: #b2dfba;
-  }
-
-  .notice.error {
-    border-color: #75443f;
-    background: #2a1c1b;
-    color: #ffc2ba;
-  }
-
-  .primary,
-  .primary:hover {
-    background: #d9b84f;
-    color: #173b32;
-  }
-}
-
 @media (max-width: 1024px) {
   .admin-page {
     display: block;
