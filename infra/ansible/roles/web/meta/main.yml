@@ -1,0 +1,19 @@
+---
+galaxy_info:
+  author: SmartCampus Team
+  description: Configuration automatisee des serveurs web SmartCampus
+  company: ENSA Khouribga
+  license: Not specified
+  min_ansible_version: "2.20"
+
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+
+  galaxy_tags:
+    - nginx
+    - web
+    - devops
+
+dependencies: []

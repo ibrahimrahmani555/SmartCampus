@@ -5,6 +5,43 @@ backend/coverage/
 dist/
 frontend/dist/
 backend/dist/
+
+# Environment files
 .env
 **/.env
 !.env.example
+
+# Kubernetes
+k8s/secret.yaml
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Ansible
+.ansible/
+__pycache__/
+*.retry
+.vault_pass
+.vault_password
+vault-password.txt
+
+# Generated inventory
+infra/ansible/inventaire/hosts.ini
+
+# Local SSH keys
+infra/terraform-ansible/noeud/cle.pub
+*.pem
+*.key
+id_rsa
+id_ed25519
+smartcampus_ansible
