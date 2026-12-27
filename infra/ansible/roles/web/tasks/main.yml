@@ -30,3 +30,21 @@
   ansible.builtin.service:
     name: nginx
     state: started
+
+- name: Creer le dossier de configuration SmartCampus
+  ansible.builtin.file:
+    path: /etc/smartcampus
+    state: directory
+    owner: root
+    group: root
+    mode: '0750'
+
+- name: Deployer le fichier de secrets SmartCampus
+  ansible.builtin.template:
+    src: app.env.j2
+    dest: /etc/smartcampus/app.env
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false

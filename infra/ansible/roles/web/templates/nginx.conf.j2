@@ -10,4 +10,8 @@ server {
     }
 
     add_header X-SmartCampus-Node "{{ inventory_hostname }}" always;
+
+{% if web_app_environment == 'dev' %}
+    add_header X-Environment "Development" always;
+{% endif %}
 }
