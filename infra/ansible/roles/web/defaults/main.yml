@@ -1,0 +1,5 @@
+---
+web_app_name: SmartCampus
+web_app_environment: dev
+web_nginx_port: 80
+web_app_description: Plateforme de gestion des salles universitaires
