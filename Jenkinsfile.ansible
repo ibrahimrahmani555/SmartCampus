@@ -1,0 +1,208 @@
+pipeline {
+    agent { label 'smartcampus-wsl' }
+
+    options {
+        skipDefaultCheckout()
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
+    environment {
+        PATH = "/home/elidr/.local/bin:/usr/local/bin:${env.PATH}"
+        TF_STATE = '/home/elidr/jenkins-agent/terraform-state/smartcampus/terraform.tfstate'
+        TF_IN_AUTOMATION = 'true'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Preflight') {
+            steps {
+                sh '''
+                    docker version
+                    terraform version
+                    ansible --version
+                    ansible-lint --version
+                    test -s "$TF_STATE"
+                '''
+            }
+        }
+
+        stage('Terraform Init and Validate') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'smartcampus-ansible-ssh',
+                        keyFileVariable: 'SSH_KEY'
+                    )
+                ]) {
+                    dir('infra/terraform-ansible') {
+                        sh '''
+                            ssh-keygen -y -f "$SSH_KEY" > noeud/cle.pub
+
+                            terraform init -input=false \
+                                -reconfigure \
+                                -backend-config="path=$TF_STATE"
+
+                            terraform validate
+                            terraform state list
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Terraform Plan and Apply') {
+            steps {
+                dir('infra/terraform-ansible') {
+                    sh '''
+                        terraform plan -input=false -out=deploy.tfplan
+                        terraform apply -input=false deploy.tfplan
+                    '''
+                }
+            }
+        }
+
+        stage('Generate Inventory') {
+            steps {
+                dir('infra/terraform-ansible') {
+                    sh '''
+                        mkdir -p ../ansible/inventaire
+                        terraform output -raw inventaire \
+                            > ../ansible/inventaire/hosts.ini
+                        cat ../ansible/inventaire/hosts.ini
+                    '''
+                }
+            }
+        }
+
+        stage('Ansible Syntax and Lint') {
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'smartcampus-vault-password',
+                        variable: 'VAULT_PASSWORD'
+                    )
+                ]) {
+                    dir('infra/ansible') {
+                        sh '''
+                            set +x
+                            umask 077
+                            VAULT_FILE=$(mktemp)
+                            trap 'rm -f "$VAULT_FILE"' EXIT
+
+                            printf '%s\\n' "$VAULT_PASSWORD" > "$VAULT_FILE"
+
+                            export ANSIBLE_VAULT_PASSWORD_FILE="$VAULT_FILE"
+
+                            ansible-playbook site.yml --syntax-check
+                            ansible-lint --offline site.yml
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Ansible Deploy') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'smartcampus-ansible-ssh',
+                        keyFileVariable: 'SSH_KEY'
+                    ),
+                    string(
+                        credentialsId: 'smartcampus-vault-password',
+                        variable: 'VAULT_PASSWORD'
+                    )
+                ]) {
+                    dir('infra/ansible') {
+                        sh '''
+                            set +x
+                            umask 077
+                            VAULT_FILE=$(mktemp)
+                            trap 'rm -f "$VAULT_FILE"' EXIT
+
+                            printf '%s\\n' "$VAULT_PASSWORD" > "$VAULT_FILE"
+
+                            export ANSIBLE_VAULT_PASSWORD_FILE="$VAULT_FILE"
+                            export ANSIBLE_PRIVATE_KEY_FILE="$SSH_KEY"
+
+                            ansible all -m ping
+                            ansible-playbook site.yml
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('HTTP Validation') {
+            steps {
+                sh '''
+                    curl -fsSI http://127.0.0.1:8081
+                    curl -fsSI http://127.0.0.1:8082
+
+                    curl -fsSI http://127.0.0.1:8081 | grep -i 'X-SmartCampus-Node: web1'
+                    curl -fsSI http://127.0.0.1:8082 | grep -i 'X-SmartCampus-Node: web2'
+                '''
+            }
+        }
+
+        stage('Idempotence') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'smartcampus-ansible-ssh',
+                        keyFileVariable: 'SSH_KEY'
+                    ),
+                    string(
+                        credentialsId: 'smartcampus-vault-password',
+                        variable: 'VAULT_PASSWORD'
+                    )
+                ]) {
+                    dir('infra/ansible') {
+                        sh '''
+                            set +x
+                            umask 077
+                            VAULT_FILE=$(mktemp)
+                            trap 'rm -f "$VAULT_FILE"' EXIT
+
+                            printf '%s\\n' "$VAULT_PASSWORD" > "$VAULT_FILE"
+
+                            export ANSIBLE_VAULT_PASSWORD_FILE="$VAULT_FILE"
+                            export ANSIBLE_PRIVATE_KEY_FILE="$SSH_KEY"
+                            export ANSIBLE_NOCOLOR=1
+
+                            ansible-playbook site.yml > idempotence.log 2>&1 || {
+                                cat idempotence.log
+                                exit 1
+                            }
+
+                            cat idempotence.log
+
+                            grep -E 'web1.*changed=0.*failed=0' idempotence.log
+                            grep -E 'web2.*changed=0.*failed=0' idempotence.log
+                        '''
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'SmartCampus infrastructure deployed successfully.'
+        }
+
+        failure {
+            echo 'SmartCampus infrastructure pipeline failed.'
+        }
+
+        always {
+            sh 'rm -f infra/terraform-ansible/deploy.tfplan'
+        }
+    }
+}

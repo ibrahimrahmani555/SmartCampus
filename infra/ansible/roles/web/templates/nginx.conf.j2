@@ -1,0 +1,17 @@
+server {
+    listen {{ web_nginx_port }};
+    server_name _;
+
+    root /var/www/html;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    add_header X-SmartCampus-Node "{{ inventory_hostname }}" always;
+
+{% if web_app_environment == 'dev' %}
+    add_header X-Environment "Development" always;
+{% endif %}
+}

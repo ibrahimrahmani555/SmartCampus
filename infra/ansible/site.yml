@@ -1,0 +1,18 @@
+---
+- name: Configurer les serveurs web SmartCampus
+  hosts: web
+  become: true
+
+  vars_files:
+    - secrets/vault.yml
+
+  pre_tasks:
+    - name: Verifier la disponibilite du secret
+      ansible.builtin.assert:
+        that:
+          - vault_app_secret is defined
+          - vault_app_secret | length > 0
+      no_log: true
+
+  roles:
+    - web
