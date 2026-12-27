@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT-0---
+# tasks file for web
+
+---
+- name: Installer Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deployer la page SmartCampus
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: /var/www/html/index.html
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Configurer Nginx
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/sites-available/default
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Recharger Nginx
+
+- name: Demarrer le service Nginx
+  ansible.builtin.service:
+    name: nginx
+    state: started
