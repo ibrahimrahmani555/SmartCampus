@@ -103,3 +103,39 @@ Cette infrastructure est destinée à un laboratoire local et non à un environn
 ## Jira
 
 SC-80 — Configurer l'infrastructure SmartCampus avec Ansible.
+## Bonus — Automatisation avec Jenkins
+
+Un pipeline Jenkins indépendant (`Jenkinsfile.ansible`) permet d'automatiser le provisionnement et la configuration de l'infrastructure SmartCampus.
+
+### Configuration
+
+- Job Jenkins : `smartcampus-infra`
+- Agent : `smartcampus-wsl-infra`
+- Label : `smartcampus-wsl`
+- Connexion de l'agent : WebSocket
+- Backend Terraform local persistant
+- Gestion de la clé SSH et du mot de passe Vault avec Jenkins Credentials
+
+### Étapes du pipeline
+
+1. Récupération du code depuis GitHub.
+2. Vérification des outils.
+3. Initialisation et validation Terraform.
+4. Planification et application Terraform.
+5. Génération automatique de l'inventaire.
+6. Validation syntaxique et Ansible-lint.
+7. Déploiement avec Ansible.
+8. Vérification HTTP des deux serveurs.
+9. Vérification de l'idempotence.
+
+### Résultats
+
+Le premier build Jenkins a été exécuté avec succès en 1 minute et 15 secondes.
+
+- Terraform : aucune modification de l'infrastructure existante.
+- Ansible-lint : aucune violation.
+- web1 et web2 : HTTP 200 OK.
+- Idempotence : ok=8, changed=0, failed=0 sur les deux serveurs.
+- Statut final : SUCCESS.
+
+Le pipeline réutilise l'infrastructure existante sans recréer inutilement les conteneurs. Les secrets sont gérés par Jenkins Credentials et Ansible Vault.
